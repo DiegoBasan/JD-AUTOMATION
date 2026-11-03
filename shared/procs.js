@@ -71,7 +71,6 @@ export function guideHTML(p, base=BASE, titulo='Cómo se hace'){
     h += `<ol>${p.pasos.map(s=>`<li>${esc(s.texto)}${s.valor?`<br><span class="v">${esc(s.valor)}</span>`:''}${s.ojo?`<div class="o">⚠︎ ${esc(s.ojo)}</div>`:''}${s.foto?`<img loading="lazy" src="${new URL(s.foto, base).href}" alt="">`:''}</li>`).join('')}</ol>`;
     if(p.sabemos?.length) h += `<ul style="margin-top:8px">${p.sabemos.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`;
   } else if(p.sabemos?.length) h += `<ul>${p.sabemos.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`;
-  if(!p.pasos?.some(x=>x.foto)) h += `<div class="nf">Faltan fotos del programa</div>`;
   return h + '</div>';
 }
 export const procInline = id => guideHTML(PROCS[id]);

@@ -109,20 +109,32 @@ const CSS_FIJO = `
 .ff .ims{display:flex;gap:8px;overflow-x:auto;margin-top:10px;padding-bottom:2px}
 .ff .ims figure{margin:0;flex:0 0 auto;max-width:min(320px,78vw)}
 .ff .ims img{display:block;max-height:200px;max-width:100%;border-radius:12px;border:1px solid var(--line,#ddd);cursor:zoom-in;background:#fff}
+.ff .pj{display:inline-flex;align-items:center;gap:3px;font-weight:800;color:inherit;text-decoration:none;border-bottom:2px solid currentColor;cursor:pointer;white-space:nowrap}
+.ff .fs{scroll-margin-top:178px}
+.gflow{min-width:0;max-width:100%}
+.ffbar{max-width:100%;box-sizing:border-box;position:sticky;top:var(--ffTop,118px);z-index:5;display:flex;gap:6px;overflow-x:auto;padding:8px 2px;margin:0 0 6px;background:var(--bg,#f2f2f3);scrollbar-width:none}
+.ffbar::-webkit-scrollbar{display:none}
+.ffbar a{flex:0 0 auto;min-width:34px;height:34px;padding:0 8px;border-radius:99px;display:grid;place-items:center;font-weight:800;font-size:13px;background:var(--surface,#fff);border:1px solid var(--line,#ddd);color:inherit;text-decoration:none}
+.ffbar a.on{background:var(--ffa);color:#fff;border-color:transparent}
 .ff .ims figcaption{font-size:11.5px;color:var(--ink3,#999);margin-top:3px}
 `;
 let fijoCSS = false;
 export function flowFijo(f, o={}){
   if(!fijoCSS && typeof document!=='undefined'){ const s = document.createElement('style'); s.textContent = CSS_FIJO; document.head.appendChild(s); fijoCSS = true;
+    document.addEventListener('click', e=>{ const pj = e.target.closest('[data-paso]'); if(pj){ e.preventDefault(); const root = pj.closest('.gflow') || document;
+        const t = root.querySelector(`.fs[data-n="${pj.dataset.paso}"]`); if(t){ t.scrollIntoView({behavior:'smooth', block:'start'}); t.animate([{boxShadow:'0 0 0 3px var(--ffa)'},{boxShadow:'0 0 0 0 transparent'}],{duration:1400}); } return; } });
     document.addEventListener('click', e=>{ const im = e.target.closest('.ff .ims img'); if(!im) return; const d = document.createElement('div');
       d.style.cssText='position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.88);display:flex;align-items:center;justify-content:center;cursor:zoom-out';
       d.innerHTML = `<img src="${im.src}" style="max-width:100%;max-height:100%">`; d.onclick=()=>d.remove(); document.body.appendChild(d); }); }
   const base = o.base || location.href;
   const ims = s => (s.img||[]).length ? `<div class="ims">${s.img.map(x=>{ const it = typeof x==='string'?{src:x}:x; return `<figure><img loading="lazy" src="${new URL(it.src, base).href}" alt="">${it.cap?`<figcaption>${esc(it.cap)}</figcaption>`:''}</figure>`; }).join('')}</div>` : '';
   const visto = {};
+  const salto = t => esc(t).replace(/\b([Pp]aso)\s*(\d+)/g, (m, w, n) => +n>=1 && +n<=f.flujo.length ? `<a class="pj" data-paso="${n}">${w} ${n} ↓</a>` : m);
   const guia = (s,i) => { if(!o.procHTML || !s.proc) return ''; if(visto[s.proc]!=null) return `<div class="br" style="background:var(--bg,#f2f2f3)">Cómo se hace: ver paso ${visto[s.proc]+1}</div>`; visto[s.proc] = i; return o.procHTML(s); };
-  return `<div class="ff" style="--ffa:${o.accent||'var(--ink)'}">${f.flujo.map((s,i)=>`<div class="fs"><div class="n">${i+1}</div><div>
+  const bar = f.flujo.length > 5 ? `<nav class="ffbar" style="--ffa:${o.accent||'var(--ink)'}">${f.flujo.map((_,i)=>`<a data-paso="${i+1}">${i+1}</a>`).join('')}</nav>` : '';
+  if(typeof window!=='undefined' && !window.__ffobs){ window.__ffobs = 1; addEventListener('scroll', ()=>{ document.querySelectorAll('.ffbar').forEach(b=>{ const fs = [...b.parentElement.querySelectorAll('.fs')]; let cur = 1; fs.forEach(x=>{ if(x.getBoundingClientRect().top < 160) cur = +x.dataset.n; }); b.querySelectorAll('a').forEach(a=>a.classList.toggle('on', +a.dataset.paso===cur)); }); }, {passive:true}); }
+  return `${bar}<div class="ff" style="--ffa:${o.accent||'var(--ink)'}">${f.flujo.map((s,i)=>`<div class="fs" data-n="${i+1}"><div class="n">${i+1}</div><div>
     <b class="t">${esc(s.p)}</b>${s.d?`<div class="d">${esc(s.d)}</div>`:''}
-    ${s.si?`<div class="br si"><em>SÍ</em><span>${esc(s.si)}</span></div>`:''}${s.no?`<div class="br no"><em>NO</em><span>${esc(s.no)}</span></div>`:''}
+    ${s.si?`<div class="br si"><em>SÍ</em><span>${salto(s.si)}</span></div>`:''}${s.no?`<div class="br no"><em>NO</em><span>${salto(s.no)}</span></div>`:''}
     ${ims(s)}${guia(s,i)}</div></div>`).join('')}</div>`;
 }

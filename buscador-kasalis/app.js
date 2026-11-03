@@ -4,9 +4,10 @@ import {CODES, HINTS, englishName, originalName} from '../shared/kasalis.js';
 import {DOCS} from './data/docs.js';
 import {FALLAS} from './data/fallas.js';
 import {PROCS, procInline, guideHTML} from '../shared/procs.js';
-import {tx, LEYENDA} from '../shared/txt.js';
+import {tx, LEYENDA, plain} from '../shared/txt.js';
 import {flowFijo} from '../shared/flow.js';
 import {DEBUG} from './data/debug.js';
+import {explicaHTML, EX_CSS} from '../shared/explica.js';
 import {conImagenes} from './data/imagenes.js';
 import {NOTAS, PROCEDIMIENTOS, FRECUENCIA, FRECUENCIA_FUENTE} from './data/notas.js';
 
@@ -142,10 +143,26 @@ function docsHTML(docs, terms){
 }
 
 /* ---------- vistas ---------- */
+/* inicio: lo más común arriba y lo demás agrupado por estación de la mesa */
+const COMUNES = ['comunicacion','alineacion','vis233','retest','despega'];
+const ESTACIONES = [
+  ['Alineación (+UV)', ['alineacion','prefocus','lensplace','despega','gripper','retest']],
+  ['Dispensado', ['vis233','dispensado','delo','particulas']],
+  ['Software / MES', ['software','progresion']],
+  ['General', ['comunicacion','mecanico']],
+];
+const card = f => `<div class="mode" data-go="f/${f.id}"><div class="top-r"><div class="ic">${icon(f.id)}</div></div><b>${esc(plain(f.titulo))}</b><span>${esc(plain(f.corto))}</span>${codeChips(f.codigos.slice(0,4))}</div>`;
 function homeView(){
-  return `${sh('cause','¿Qué está fallando?',1)}<div class="modes">${FALLAS.map((f,i)=>`<div class="mode" data-go="f/${f.id}">
-    <div class="top-r"><div class="ic">${icon(f.id)}</div><span class="tag">Kasalis</span></div><b>${esc(f.titulo)}</b><span>${esc(f.corto)}</span>${codeChips(f.codigos.slice(0,4))}</div>`).join('')}</div>
-    <hr class="sep">${sh('book','Guías del programa',1)}${procList(Object.keys(PROCS))}${LEYENDA}`;
+  const byId = id => FALLAS.find(f=>f.id===id);
+  const usados = new Set(ESTACIONES.flatMap(e=>e[1]));
+  const resto = FALLAS.filter(f=>!usados.has(f.id));
+  let h = `${sh('cause','Lo más común',1)}<div class="list top5">${COMUNES.map(byId).filter(Boolean).map(f=>`<div class="row" data-go="f/${f.id}"><b class="ic" style="width:36px;height:36px">${icon(f.id)}</b><span>${esc(f.titulo)}<small>${esc(f.codigos.slice(0,4).join(' · '))}</small></span><span class="faint">›</span></div>`).join('')}</div>`;
+  h += `<hr class="sep">${sh('steps','Por estación',1)}<img class="mesa" src="fotos/manual/estaciones.jpg" alt="Estaciones de la mesa">`;
+  ESTACIONES.forEach(([n, ids])=>{ const fs = ids.map(byId).filter(Boolean); if(fs.length) h += `<h3 class="lb">${esc(n)}</h3><div class="modes">${fs.map(card).join('')}</div>`; });
+  if(resto.length) h += `<h3 class="lb">Otras</h3><div class="modes">${resto.map(card).join('')}</div>`;
+  h += `<hr class="sep"><div class="link" data-go="tools/linea"><span>🧮 Explicar una línea ARC / VIS / PRE</span><span class="faint">›</span></div>`;
+  h += `<details class="more"><summary>${sh('book','Guías del programa ('+Object.keys(PROCS).length+')')}</summary><div class="in">${procList(Object.keys(PROCS))}</div></details>${LEYENDA}`;
+  return h;
 }
 function procList(ids){
   return `<div class="list">${ids.map(id=>{ const p = PROCS[id]; return `<div class="row" data-go="p/${id}"><b style="font-size:12px;color:var(--ink3)">${esc(p.estacion.split(' ')[0])}</b><span>${esc(p.titulo)}<small>${esc(p.permisos)}${p.pasos.length ? ' · '+p.pasos.length+' pasos' : ''}</small></span><span class="faint">›</span></div>`; }).join('')}</div>`;
@@ -153,7 +170,7 @@ function procList(ids){
 function fallaView(id){
   const f = FALLAS.find(x=>x.id===id); if(!f) return homeView();
   return `<div class="head"><div class="k"><span class="tag">Kasalis</span> Modo de falla</div><h2>${esc(f.titulo)}</h2><p>${esc(f.corto)}</p>${codeChips(f.codigos, true)}</div>
-    <div class="fv"><section>${sh('steps','Qué hacer, paso a paso',1)}${gflow(f)}${f.link?`<a class="link" href="${f.link.href}"><span>${esc(f.link.t)}</span><span class="faint">↗</span></a>`:''}</section>
+    <div class="fv"><section>${sh('steps','Qué hacer, paso a paso',1)}${gflow(f)}${f.link?`<a class="link" href="${f.link.href}"><span>${esc(f.link.t)}</span><span class="faint">↗</span></a>`:''}${['vis233','dispensado'].includes(f.id)?`<div class="link" data-go="tools/linea"><span>🧮 Explicar la línea ARC / VIS de la máquina</span><span class="faint">›</span></div>`:''}</section>
     <aside>${causesHTML(f)}</aside></div>${LEYENDA}`;
 }
 function codeView(code, src){
@@ -231,6 +248,17 @@ function debugView(id){
     ${d.cruces?.length?`${sh('book','Cruce con lo que ya está en la app')}<div class="tips">${d.cruces.map(t=>`<div>${esc(t)}</div>`).join('')}</div>`:''}
     ${d.dudas?.length?`${sh('info','Dudas del video')}<div class="tips">${d.dudas.map(t=>`<div>${esc(t)}</div>`).join('')}</div>`:''}${LEYENDA}`;
 }
+const EJEMPLOS = {
+  ARC:'ARC X=0.0,Y=-2.2,XR=2.2,YR=2.2,SA=270,IA=370,VS=5,VA=25,LI=0,LO=10,DR=10,SR=10,ST=200',
+  VIS:'VIS LD=0,LL=100.0,EXP=80,SM=1,ST=50,SH=5,RL=10,RT=1,RR=90,RB=99,AMN=10,AMX=25,BMN=60,BMX=80,PMN=3000,PMX=8000',
+  PRE:'PRE IN=1,PRF=1,LD=60,LL=0,EXP=30.0,XA=18.2,YA=2.5,ZA=43.8'};
+function toolView(){
+  let last = ''; try{ last = localStorage.getItem('jd_ex_linea')||''; }catch(e){}
+  return `${EX_CSS}<div class="head"><div class="k">Herramienta</div><h2>Explicar una línea</h2><p>Pega la línea del archivo de dispensado (ARC, VIS o PRE) tal como está en la máquina.</p></div>
+    <textarea id="exIn" class="ex-in" placeholder="ARC X=…,IA=…,LO=…">${esc(last)}</textarea>
+    <div class="ex-ej">Ejemplos: ${Object.keys(EJEMPLOS).map(k=>`<button data-ej="${k}">${k}</button>`).join('')}</div>
+    <div id="exOut">${last?explicaHTML(last):''}</div>${LEYENDA}`;
+}
 function infoTab(){
   let notas = ''; try{ notas = localStorage.getItem('jd_misnotas')||''; }catch(e){}
   return `<div class="link" data-go="debug"><span>🛠 Debug · material en revisión (${DEBUG.length})</span><span class="faint">›</span></div>
@@ -273,6 +301,7 @@ function route(){
   if(!raw){ html = homeView(); }
   else if(raw==='codigos'){ html = codesTab(); title='Códigos'; tab='codigos'; }
   else if(raw==='info'){ html = infoTab(); title='Más'; tab='info'; }
+  else if(raw==='tools/linea'){ html = toolView(); title='Explicar línea'; sub = true; }
   else if(raw==='debug'){ html = debugList(); title='Debug'; tab='info'; sub = true; }
   else if(raw.startsWith('debug/')){ html = debugView(raw.slice(6)); title='Debug'; tab='info'; sub = true; }
   else if(raw.startsWith('f/')){ const f=FALLAS.find(x=>x.id===raw.slice(2)); html = fallaView(raw.slice(2)); title = f?f.titulo:title; sub = true; }
@@ -306,6 +335,8 @@ $('q').addEventListener('input', ()=>{ clearTimeout(tmr); const v=$('q').value.t
 $('q').addEventListener('keydown', e=>{ if(e.key==='Enter'){ $('q').blur(); } });
 $('clr').onclick = ()=>{ $('q').value=''; $('clr').style.display='none'; location.hash=''; };
 document.querySelectorAll('.tabs a').forEach(a=>a.addEventListener('click',()=>{ $('q').value=''; depth=0; }));
-$('out').addEventListener('input', e=>{ if(e.target.id==='misnotas'){ try{ localStorage.setItem('jd_misnotas', e.target.value); }catch(_){} } });
+$('out').addEventListener('input', e=>{ if(e.target.id==='misnotas'){ try{ localStorage.setItem('jd_misnotas', e.target.value); }catch(_){} }
+  if(e.target.id==='exIn'){ const v = e.target.value; try{ localStorage.setItem('jd_ex_linea', v); }catch(_){} $('exOut').innerHTML = v.trim() ? explicaHTML(v) : ''; } });
+$('out').addEventListener('click', e=>{ const b = e.target.closest('[data-ej]'); if(b){ const t = $('exIn'); t.value = EJEMPLOS[b.dataset.ej]; t.dispatchEvent(new Event('input', {bubbles:true})); } });
 addEventListener('hashchange', route);
 route();

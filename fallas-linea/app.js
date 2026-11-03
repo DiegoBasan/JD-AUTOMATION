@@ -2,7 +2,7 @@
    Mismo formato que Fallas Kasalis: flujo de resolución paso a paso + guías de procesos con fotos. */
 import {MAQ, FALLAS, PROCESOS} from './data/lineas.js';
 import {guideHTML} from '../shared/procs.js';
-import {tx, LEYENDA} from '../shared/txt.js';
+import {tx, LEYENDA, plain} from '../shared/txt.js';
 import {flowFijo} from '../shared/flow.js';
 const SI = {steps:'<path d="M9 6h11M9 12h11M9 18h11"/><path d="m3.5 6 1.5 1.5L7.5 5M3.5 12l1.5 1.5L7.5 11M3.5 18l1.5 1.5L7.5 17"/>', cause:'<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>', tip:'<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/>', book:'<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5"/>', wrench:'<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/>'};
 const sh = (ic, t, main) => `<h3 class="${main?'sh':'lb'}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${SI[ic]}</svg>${t}</h3>`;
@@ -16,7 +16,7 @@ const pasa = x => filtro==='todas' || x.linea===filtro || (x.lineas||[]).include
 
 /* ---------- piezas ---------- */
 const tags = x => [x.linea, ...(x.lineas||[])].filter((v,i,a)=>v && a.indexOf(v)===i).map(l=>`<span class="tag" style="--m:${col(l)}">${esc(MAQ[l]?.n||l)}</span>`).join('');
-function card(f){ return `<div class="mode" style="--m:${col(f.linea)}" data-go="f/${f.id}"><div>${tags(f)}</div><b>${esc(f.titulo)}</b><span>${esc(f.corto)}</span></div>`; }
+function card(f){ return `<div class="mode" style="--m:${col(f.linea)}" data-go="f/${f.id}"><div>${tags(f)}</div><b>${esc(plain(f.titulo))}</b><span>${esc(plain(f.corto))}</span></div>`; }
 function procRow(id){ const p = PROCESOS[id]; return `<div class="row" data-go="p/${id}" style="--m:${col(p.linea)}"><b style="font-size:12px"><span class="tag" style="--m:${col(p.linea)}">${esc(MAQ[p.linea]?.n||'')}</span></b><span>${esc(p.titulo)}<small>${esc(p.maquina||'')} · ${p.pasos.length ? p.pasos.length+' pasos' : 'en construcción'}</small></span><span class="faint">›</span></div>`; }
 function renderFilters(){
   const keys = ['todas', ...Object.keys(MAQ)];
@@ -28,7 +28,11 @@ function renderFilters(){
 /* ---------- vistas ---------- */
 function homeView(){
   const fs = FALLAS.filter(pasa), ps = Object.keys(PROCESOS).filter(id=>pasa(PROCESOS[id]));
-  return `${sh('wrench','¿Qué está fallando?',1)}${fs.length?`<div class="modes">${fs.map(card).join('')}</div>`:'<div class="empty">Sin fallas registradas para esta línea todavía.</div>'}
+  const orden = [...new Set([...Object.keys(MAQ), ...fs.map(f=>f.linea)])].filter(l=>fs.some(f=>f.linea===l));
+  const grupos = filtro==='todas' && orden.length>1
+    ? orden.map(l=>`<h3 class="lb grp" style="--m:${col(l)}"><i></i>${esc(MAQ[l]?.n||l)} <span class="faint">${fs.filter(f=>f.linea===l).length}</span></h3><div class="modes">${fs.filter(f=>f.linea===l).map(card).join('')}</div>`).join('')
+    : `<div class="modes">${fs.map(card).join('')}</div>`;
+  return `${sh('wrench','¿Qué está fallando?',1)}${fs.length?grupos:'<div class="empty">Sin fallas registradas para esta línea todavía.</div>'}
     <hr class="sep">${sh('book','Procesos paso a paso',1)}${ps.length?`<div class="list">${ps.map(procRow).join('')}</div>`:'<div class="empty">Sin procesos para esta línea todavía.</div>'}`;
 }
 function fallaView(id){
