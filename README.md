@@ -11,6 +11,7 @@ Repositorio de proyectos de automatización / troubleshooting de las líneas de 
 | Fallas Kasalis (app instalable en celular) | `buscador-kasalis/` | activo |
 | Kasalis 3D (ciclo de la máquina) | `kasalis-3d/` | activo |
 | Tutorial Active Alignment | `Tutorial Active Alignment (1).html` | activo |
+| Agenda de trabajo (calendario por área y fases) | `agenda/` | activo |
 | Monitor de línea en tiempo real (logs) | — | próximamente |
 
 ## Simulador de líneas (`simulador-lineas/`)
@@ -42,3 +43,9 @@ Se sirve como módulos ES: abrir por GitHub Pages o un servidor local (`python -
   y cámara del sensor en AA (5 targets, curvas through-focus SFR @ Ny/4, picos, tilt y lock como en el Tutorial Active Alignment).
 - `js/app.js` — cámara ortográfica que sigue la pieza, línea de tiempo, parámetros editables (se guardan en el navegador),
   cámara PiP / vista ampliada y fallas: cada código salta a su paso, se ve en la máquina y en las cámaras, con su flujo de resolución de Fallas Kasalis.
+
+## Agenda (`agenda/`)
+- Calendario **Mes** y **Línea** (línea de tiempo). Cada tarea es una sola barra continua dividida por fases (diseño, impresión 3D, implementación…), con color e ícono por área; las juntas de Teams y los cursos de Workday son líneas pequeñas en su día. Pendiente = color sólido, en curso = rayado, hecho = tenue.
+- Tablero: hoy, semáforo de prioridad, avance de la semana, pendientes por área, atrasadas, próximos 7 días y post-its.
+- `data/notion.js` — Task Tracker de Notion (generado; las filas de una misma pieza se agrupan como fases). `data/lista.js` — pendientes de la lista suelta de la página y post-its iniciales.
+- Los cambios se guardan en el navegador (`localStorage`); Ajustes → Exportar / Importar para pasarlos entre celular y compu.

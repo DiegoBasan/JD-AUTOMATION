@@ -186,6 +186,7 @@ $('procs').innerHTML = PROCS.map(p=>`<a class="row" href="${p.href}" style="--c:
 
 /* ---------- 3. herramientas ---------- */
 const TOOLS = [
+  ['agenda/','Agenda','Calendario de pendientes por área, fases de cada pieza, prioridad y post-its','assets/icons/agenda.svg'],
   ['kasalis-3d/','Kasalis 3D','Ciclo completo en 3D, cámaras y fallas por paso','assets/icons/kasalis3d.svg'],
   ['kasalis-3d/vis.html','Laboratorio VIS','Sube fotos reales y prueba los parámetros de la VIS','assets/icons/fallas.svg'],
   ['simulador-lineas/','Simulador de líneas','Flujo Moose · Scorpion · Gecko con horno y Kasalis','assets/icons/simulador.svg'],
@@ -206,6 +207,7 @@ const DOCS = [
 ];
 $('nDocs').textContent = DOCS.length; $('docs').innerHTML = DOCS.map(([h,t,s,x])=>`<a class="row" href="${h}"><span class="ic">${svg('doc')}</span><span class="t"><b>${t}</b><small>${s}</small></span><span class="tag">${x}</span></a>`).join('');
 const LOG=[
+ {p:"agenda",d:"2026-11-04",t:"Nueva app: Agenda. Calendario mes / línea de tiempo con fases por pieza (diseño → impresión → implementación), áreas con ícono y color, juntas Teams y cursos Workday, semáforo de prioridad y post-its; con tus tareas de Notion"},
  {p:"hub",d:"2026-10-16",t:"Inicio rediseñado: búsqueda única, 3 secciones (falla, proceso, simular) y flujo guiado SÍ / NO en las fallas"},
  {p:"kasalis-3d",d:"2026-10-16",t:"Laboratorio VIS: sube fotos reales de la VIS, prueba umbral, ROI, área, caja y perímetro y copia la línea VIS nueva"},
  {p:"fallas-linea",d:"2026-10-14",t:"Nueva app: Fallas de línea (Gecko, Moose, Scorpion, hornos) con guías de procesos; proceso de horneado de housing"},
