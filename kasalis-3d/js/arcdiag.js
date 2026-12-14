@@ -112,7 +112,7 @@ const UBIC = {ini:'Al inicio', medio:'En medio', fin:'Al final'};
 const DIRS = {arriba:'↑ arriba (+Y)', abajo:'↓ abajo (−Y)', izq:'← izquierda', der:'→ derecha'};
 
 export function montar(root, {onNext} = {}){
-  let line = EJ, sel = {}, res = null;
+  let line = EJ, sel = {}, res = null, fotoIssues = null;
   const sintomas = () => {
     const s = {};
     if(sel.hueco) s.hueco = {loc: sel.hueco};
@@ -123,6 +123,7 @@ export function montar(root, {onNext} = {}){
   };
   const hayFalla = () => Object.keys(sel).some(k => sel[k] && !['descDir','descMM','hueco_loc'].includes(k));
   root.innerHTML = `
+  <div id="arBanner" class="ar-banner"></div>
   <div class="ar-head">
     <div><span class="paso">Paso 1</span><h2>Dispensado (ARC)</h2><p>Primero que el cordón salga bien. Elige cómo salió y te digo qué mover.</p></div>
   </div>
@@ -208,7 +209,16 @@ export function montar(root, {onNext} = {}){
     $('arCopy').onclick = () => navigator.clipboard?.writeText(res.nueva).then(()=>{ $('arCopy').textContent = '¡Copiada!'; }).catch(()=>{});
     $('arNextBtn').disabled = false;
   }
-  function pintarTodo(){ pintarTarjetas(); pintarDibujo(); pintarRes(); }
+  // Veredicto grande arriba: se ve de lejos y dice si se puede arrancar
+  function pintarBanner(){
+    const b = $('arBanner');
+    if(fotoIssues !== null){
+      if(!fotoIssues.length) b.innerHTML = `<div class="ar-bn ok"><span>✓</span><div><b>LISTO PARA ARRANCAR</b><small>La foto no muestra fallas del dispensado</small></div></div>`;
+      else b.innerHTML = `<div class="ar-bn bad"><span>✗</span><div><b>NO ARRANCAR · ${fotoIssues.length} falla${fotoIssues.length>1?'s':''}</b><small>${esc(fotoIssues.join(' · ').replace(/✗ /g,''))}</small></div></div>`;
+    } else if(hayFalla()) b.innerHTML = `<div class="ar-bn bad"><span>✗</span><div><b>NO ARRANCAR · falla marcada</b><small>Mira “Qué cambiar” abajo</small></div></div>`;
+    else b.innerHTML = `<div class="ar-bn idle"><span>?</span><div><b>Revisa el cordón antes de arrancar</b><small>Sube una foto o elige cómo salió</small></div></div>`;
+  }
+  function pintarTodo(){ pintarTarjetas(); pintarDibujo(); pintarRes(); pintarBanner(); }
 
   $('arCards').onclick = e => { const b = e.target.closest('[data-k]'); if(!b) return; const k = b.dataset.k;
     if(k === 'ok'){ sel = {}; } else {
@@ -234,13 +244,14 @@ export function montar(root, {onNext} = {}){
     const rb = analizar(img, {XR: ar?.o.XR}); if(rb.error) throw new Error(rb.error); buena = calibrar(rb); $('arFotoOut').innerHTML = `<div class="ar-ok">✓ Foto buena guardada: el cordón mide ${rb.anchoMed} px de ancho típico.</div>`; }catch(err){ $('arFotoOut').innerHTML = `<div class="ar-err">${esc(err.message)}</div>`; } e.target.value=''; };
   $('arFile').onchange = async e => { const f = e.target.files[0]; if(!f) return; const ar = leer(line);
     try{ const img = await cargar(f); fotoRes = analizar(img, {XR: ar?.o.XR, buena}); if(fotoRes.error) throw new Error(fotoRes.error);
-      const R = fotoRes, out = [];
+      const R = fotoRes, out = []; fotoIssues = null;
       if(!R.huecos.length) out.push('✓ El cordón cierra el círculo'); else R.huecos.forEach(h=>out.push(`✗ No cierra: falta DELO ${locOf(h.ang,ar.o)==='ini'?'al inicio':locOf(h.ang,ar.o)==='fin'?'al final':'en medio'}`));
       R.bolas.forEach(b=>out.push(`✗ Bola ${locOf(b.ang,ar.o)==='ini'?'al inicio':locOf(b.ang,ar.o)==='fin'?'al final':'en medio'}`));
       if(R.grosor!=='normal') out.push(`✗ Cordón ${R.grosor}`); else if(R.ratio===null) out.push('· Grosor: sube una foto buena para compararlo');
       if(R.desc.mm!==null && R.desc.mm > 0.05) out.push(`✗ Descentrado ${R.desc.mm.toFixed(2)} mm hacia ${Math.abs(R.desc.dx)>=Math.abs(R.desc.dy)?(R.desc.dx>0?'la derecha':'la izquierda'):(R.desc.dy>0?'+Y':'−Y')}`);
       else if(R.desc.mm===null) out.push('· Descentrado: no sé la escala (falta XR)');
-      $('arFotoOut').innerHTML = `<canvas id="arFotoCv" class="ar-cv"></canvas><div class="ar-list">${out.map(x=>`<div>${esc(x)}</div>`).join('')}</div><div class="ar-row"><button class="ar-btn small" id="arUseFoto">Usar esto para calcular</button></div><div class="ar-hint">Verde = cordón detectado · rojo = bola o hueco. Si no coincide con tu foto, cambia la orientación abajo.</div>`;
+      fotoIssues = out.filter(x=>x.startsWith('✗')); pintarBanner();
+      $('arFotoOut').innerHTML = `<canvas id="arFotoCv" class="ar-cv"></canvas><div class="ar-list">${out.map(x=>`<div class="${x.startsWith('✗')?'ar-bad':'ar-good'}">${esc(x)}</div>`).join('')}</div><div class="ar-row"><button class="ar-btn small" id="arUseFoto">Usar esto para calcular</button></div><div class="ar-hint">Verde = cordón detectado · rojo = bola o hueco. Si no coincide con tu foto, cambia la orientación abajo.</div>`;
       const cv = $('arFotoCv'); superponer(cv, img, R); cv.style.width='100%';
       $('arUseFoto').onclick = () => {
         sel = {};
