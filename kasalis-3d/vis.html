@@ -170,10 +170,31 @@ textarea{width:100%;min-height:62px;border-radius:12px;border:1.5px solid var(--
 .chg span{font-size:12px;font-weight:700;padding:4px 9px;border-radius:99px;background:color-mix(in srgb,var(--kas) 18%,transparent)}
 .grpL{border:1.5px solid var(--line,#ccc);border-radius:12px;padding:8px 10px;margin:10px 0}.grpL legend{font-size:12px;font-weight:700;padding:0 6px}.grpR{margin-top:10px;border:1px dashed var(--line,#ccc);border-radius:12px;padding:8px 10px}.grpR summary{cursor:pointer;font-weight:700;font-size:13px}.final{margin-top:8px}.final>div{font-size:13px}.final .facts{flex-wrap:wrap;overflow:visible}
 .ar-banner{margin-bottom:12px}.ar-bn{display:flex;gap:12px;align-items:center;padding:14px 16px;border-radius:14px;color:#fff;font-weight:800}.ar-bn span{font-size:34px;line-height:1;width:44px;text-align:center}.ar-bn b{display:block;font-size:20px;letter-spacing:.02em}.ar-bn small{font-size:13px;font-weight:600;opacity:.95}.ar-bn.ok{background:#1E9E54}.ar-bn.bad{background:#E5484D}.ar-bn.idle{background:#5E6B78}.ar-bad,.ar-good{padding:8px 10px;border-radius:10px;margin:4px 0;font-weight:700;font-size:14px}.ar-bad{background:rgba(229,72,77,.14);color:#E5484D}.ar-good{background:rgba(30,158,84,.14);color:#1E9E54}
+.arr-tools-h{margin:18px 0 6px;font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;opacity:.7}
+.arr-head h2{margin:2px 0 4px}.arr-head p{margin:0 0 12px;font-size:14px}
+.arr-up{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+.arr-btn{display:block;text-align:center;padding:16px 10px;border-radius:14px;background:#2F6BFF;color:#fff;font-weight:800;font-size:15px;cursor:pointer}
+.arr-btn.ghost{background:transparent;color:inherit;border:2px solid #2F6BFF}
+.arr-ph{padding:14px;border-radius:12px;background:rgba(127,127,127,.12);font-size:14px}
+.arr-tit{margin:10px 0 6px;font-weight:800;font-size:13px;opacity:.8}
+.arr-throw{display:flex;gap:10px;flex-wrap:wrap;margin:6px 0}
+.arr-thw{display:flex;flex-direction:column;gap:3px}.arr-thw small{font-size:11px;font-weight:700}
+.arr-th{width:150px;border-radius:8px;display:block}
+.arr-card{border-radius:14px;padding:12px 14px;margin:8px 0;border:2px solid}.arr-card.ok{border-color:#1E9E54;background:rgba(30,158,84,.08)}.arr-card.bad{border-color:#E5484D;background:rgba(229,72,77,.08)}
+.arr-card>b{font-size:16px}.arr-p{color:#E5484D;font-weight:700;margin-top:4px}
+.arr-mv{margin-top:8px;padding:8px 10px;border-radius:10px;background:#E5484D;color:#fff;font-weight:800;font-size:15px}
+.arr-act{margin-top:8px;font-size:14px}.arr-act small{display:block;opacity:.8}
+.arr-det code{display:block;white-space:pre-wrap;font-size:12px;margin-top:6px;word-break:break-all}
+.arr-ej-h{margin:16px 0 8px;font-weight:800;font-size:14px}
+.arr-ej{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.arr-ej button{padding:12px 8px;border-radius:12px;border:1.5px solid rgba(127,127,127,.4);background:transparent;font-weight:700;font-size:13px;color:inherit;text-align:left;cursor:pointer}
+.arr-ej button:hover{border-color:#2F6BFF}
+@media (max-width:420px){.arr-ej{grid-template-columns:1fr}}
+.arr-bn{display:flex;gap:12px;align-items:center;padding:14px 16px;border-radius:14px;color:#fff;font-weight:800;margin:6px 0 10px}.arr-bn span{font-size:34px;line-height:1;width:40px;text-align:center;flex:none}.arr-bn b{display:block;font-size:20px;letter-spacing:.02em}.arr-bn small{font-size:13px;font-weight:600;opacity:.95}.arr-bn.ok{background:#1E9E54}.arr-bn.bad{background:#E5484D}
 </style>
 </head>
 <body>
-<div style="position:fixed;top:6px;right:8px;z-index:999;font:700 11px system-ui;background:#111;color:#fff;padding:3px 8px;border-radius:99px;opacity:.85">v12</div>
+<div style="position:fixed;top:6px;right:8px;z-index:999;font:700 11px system-ui;background:#111;color:#fff;padding:3px 8px;border-radius:99px;opacity:.85">v13</div>
 <div class="wrap">
   <header class="top">
     <a class="rb" href="./" aria-label="Kasalis 3D"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 18l-6-6 6-6"/></svg></a>
@@ -182,6 +203,8 @@ textarea{width:100%;min-height:62px;border-radius:12px;border:1.5px solid var(--
     <button class="rb" data-theme-toggle aria-label="Tema"></button>
   </header>
 
+  <section id="secArr" class="secc arr"></section>
+  <div class="arr-tools-h">Herramientas de ingeniería · ajustar la línea ARC y los parámetros VIS</div>
   <nav class="steps" aria-label="Pasos">
     <button class="on" data-paso="arc"><span>1</span> Dispensado <small>ARC</small></button>
     <i></i>
@@ -259,6 +282,8 @@ textarea{width:100%;min-height:62px;border-radius:12px;border:1.5px solid var(--
 <script type="module" src="js/vislab.js"></script>
 <script type="module">
 import {montar} from "./js/arcdiag.js";
+import {montarArranque} from "./js/arranque.js";
+montarArranque(document.getElementById("secArr"));
 const ver = paso => {
   document.querySelectorAll('.steps button').forEach(b=>b.classList.toggle('on', b.dataset.paso===paso));
   document.getElementById('secArc').hidden = paso!=='arc'; document.getElementById('secVis').hidden = paso!=='vis';

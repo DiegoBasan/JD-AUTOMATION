@@ -4,7 +4,7 @@
 import {cargar, analizar, calibrar, superponer} from "./dispfoto.js";
 const $ = id => document.getElementById(id);
 const esc = s => String(s??'').replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const EJ = 'ARC X=0.0,Y=-2.2,XR=2.2,YR=2.2,SA=270,IA=370,VS=5,VA=25,LI=0,LO=10,DR=10,SR=10,ST=200';
+export const EJ = 'ARC X=0.0,Y=-2.2,XR=2.2,YR=2.2,SA=270,IA=370,VS=5,VA=25,LI=0,LO=10,DR=10,SR=10,ST=200';
 const norm = a => ((a % 360) + 360) % 360;
 const r3 = v => Math.round(v*1000)/1000;
 const dist = (a, b) => { const d = Math.abs(norm(a - b)); return Math.min(d, 360 - d); };
@@ -22,7 +22,7 @@ export function escribir(o, orden){
 const defaults = o => ({LI:0, LO:0, DR:10, ST:0, SR:0, ...o});
 
 /* Un síntoma se convierte en una marca sobre el círculo: ángulo absoluto según dónde pasa. */
-function angulo(o, loc){   // loc: 'ini' | 'fin' | 'medio'
+export function angulo(o, loc){   // loc: 'ini' | 'fin' | 'medio'
   if(loc === 'ini') return norm(o.SA + 10);
   if(loc === 'fin') return norm(o.SA + o.IA - 10);
   return norm(o.SA + o.IA/2);
