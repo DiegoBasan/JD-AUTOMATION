@@ -103,6 +103,17 @@ details.fold .rows{border:0;border-top:1px solid var(--line);border-radius:0 0 2
   .act{min-height:170px}
 }
 @media (max-width:380px){ .big2{grid-template-columns:1fr} }
+/* apps arriba, como pantalla de inicio */
+.apps{margin:6px 0 18px;padding:16px 12px 10px;border-radius:28px;background:var(--chip);border:1px solid var(--line);box-shadow:0 10px 30px rgba(20,30,60,.06)}
+.apps h2{margin:0 6px 12px;font-size:20px;letter-spacing:-.3px}
+.ag{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px 6px}
+.ag a{display:flex;flex-direction:column;align-items:center;gap:7px;text-decoration:none;color:inherit;text-align:center;-webkit-tap-highlight-color:transparent}
+.ag a img{width:64px;height:64px;border-radius:17px;box-shadow:0 6px 16px rgba(0,0,0,.14);transition:transform .15s}
+.ag a:active img{transform:scale(.92)}
+.ag a span{font-size:12.5px;font-weight:600;line-height:1.2;max-width:86px}
+.ag a.nuevo img{outline:3px solid #12A594;outline-offset:2px}
+.ag a.nuevo span::after{content:" ●";color:#12A594}
+@media (min-width:700px){ .ag{grid-template-columns:repeat(8,minmax(0,1fr))} .ag a img{width:72px;height:72px;border-radius:19px} }
 </style>
 </head>
 <body>
@@ -112,6 +123,11 @@ details.fold .rows{border:0;border-top:1px solid var(--line);border-radius:0 0 2
     <div class="hi"><b id="hola">Hola, Diego</b><small>Líneas de cámaras John Deere</small></div>
     <button class="rb" data-theme-toggle aria-label="Tema"></button>
   </header>
+
+  <section class="apps" aria-label="Apps">
+    <h2>Apps</h2>
+    <div class="ag" id="apps"></div>
+  </section>
 
   <label class="search"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="color:var(--ink3)"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
     <input id="q" type="search" enterkeyhint="search" autocomplete="off" placeholder="Código, falla o proceso…"><button class="x" id="clr" type="button" aria-label="Borrar">✕</button></label>
@@ -139,10 +155,6 @@ details.fold .rows{border:0;border-top:1px solid var(--line);border-radius:0 0 2
       </section>
     </div>
     <div>
-      <section class="sec">
-        <h2><span class="n">3</span>Simular y analizar</h2>
-        <div class="rows" id="tools"></div>
-      </section>
       <section class="sec">
         <details class="fold"><summary><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5"/></svg>Documentos de referencia<small id="nDocs"></small></summary><div class="rows" id="docs"></div></details>
         <details class="fold"><summary><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg>Novedades<small id="nLog"></small></summary><div class="rows" id="log"></div></details>
@@ -192,7 +204,13 @@ const TOOLS = [
   ['simulador-lineas/','Simulador de líneas','Flujo Moose · Scorpion · Gecko con horno y Kasalis','assets/icons/simulador.svg'],
   ['Tutorial%20Active%20Alignment%20(1).html','Tutorial Active Alignment','Cómo miden la EOL y la Kasalis (SFR / MTF)','assets/icons/aa.svg'],
 ];
-$('tools').innerHTML = TOOLS.map(([h,t,s,i])=>`<a class="row" href="${h}"><span class="ic"><img src="${i}" alt=""></span><span class="t"><b>${t}</b><small>${s}</small></span><span class="ch">›</span></a>`).join('');
+const APPS = [
+  ['datamatrix/','Escáner DataMatrix','datamatrix/icons/icon.svg',1],
+  ['buscador-kasalis/','Fallas Kasalis','buscador-kasalis/icons/icon-192.png'],
+  ['fallas-linea/','Fallas de línea','fallas-linea/icons/icon-192.png'],
+  ...TOOLS.map(([h,t,,i])=>[h,t,i]),
+];
+$('apps').innerHTML = APPS.map(([h,t,i,n])=>`<a href="${h}"${n?' class="nuevo"':''}><img src="${i}" alt=""><span>${t}</span></a>`).join('');
 
 /* ---------- plegables ---------- */
 const DOCS = [
@@ -207,6 +225,7 @@ const DOCS = [
 ];
 $('nDocs').textContent = DOCS.length; $('docs').innerHTML = DOCS.map(([h,t,s,x])=>`<a class="row" href="${h}"><span class="ic">${svg('doc')}</span><span class="t"><b>${t}</b><small>${s}</small></span><span class="tag">${x}</span></a>`).join('');
 const LOG=[
+ {p:"datamatrix",d:"2026-12-14",t:"Nueva app: Escáner DataMatrix. Lee códigos difíciles (micropercusión en metal, láser tenue, bajo contraste, invertidos) con la cámara; modo foto en alta, linterna, zoom, GS1 e historial"},
  {p:"agenda",d:"2026-11-04",t:"Nueva app: Agenda. Calendario mes / línea de tiempo con fases por pieza (diseño → impresión → implementación), áreas con ícono y color, juntas Teams y cursos Workday, semáforo de prioridad y post-its; con tus tareas de Notion"},
  {p:"hub",d:"2026-10-16",t:"Inicio rediseñado: búsqueda única, 3 secciones (falla, proceso, simular) y flujo guiado SÍ / NO en las fallas"},
  {p:"kasalis-3d",d:"2026-10-16",t:"Laboratorio VIS: sube fotos reales de la VIS, prueba umbral, ROI, área, caja y perímetro y copia la línea VIS nueva"},
