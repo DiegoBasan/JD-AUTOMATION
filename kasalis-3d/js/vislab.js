@@ -147,3 +147,33 @@ $('base').addEventListener('input', ()=>{ base = $('base').value; save(); render
 $('loadBase').onclick = () => { base = $('base').value.trim() || FILE_LINE; V = {...fromLine(base), BLUR:0}; save(); renderParams(); reanalyze(true); };
 $('copy').onclick = async () => { const t = $('outLine').textContent; try{ await navigator.clipboard.writeText(t); $('copy').textContent = 'Copiada ✓'; }catch(e){ const r = document.createRange(); r.selectNodeContents($('outLine')); getSelection().removeAllRanges(); getSelection().addRange(r); $('copy').textContent = 'Selecciónala y copia'; } setTimeout(()=>$('copy').textContent = 'Copiar línea VIS', 1600); };
 renderParams(); renderAll();
+
+/* ---------- auto-ajuste para UNA foto buena ---------- */
+/* Elige el umbral ST donde el área del cordón es más estable (no cambia al moverlo ±3) y pone
+   área, caja, perímetro y ancho alrededor de lo que mide esa foto (±20 %). Así esa foto pasa con margen. */
+const redondea = (v, paso) => Math.round(v/paso)*paso;
+$('esBuena').onclick = () => {
+  const it = imgs[sel];
+  if(!it){ $('esNota').innerHTML = 'Sube o elige una imagen primero.'; return; }
+  it.expected = 'g';
+  const w = it.lum.w, h = it.lum.h, meas = st => { const o = {...V, ST: st}; return analyze(it.L, w, h, o, it.ps); };
+  const areaAt = {}; let cand = [];
+  for(let st=5; st<=95; st++){ const R = meas(st); if(R.best){ areaAt[st] = R.areaPct; cand.push(st); } }
+  if(!cand.length){ $('esNota').innerHTML = '<b>No encontré el cordón</b> con ningún umbral. Revisa la ROI (RL/RR/RT/RB).'; reanalyze(true); return; }
+  let bestSt = null, bestVar = Infinity;
+  for(const st of cand){ const a = areaAt[st], lo = areaAt[st-3] ?? a, hi = areaAt[st+3] ?? a; const var_ = Math.abs(hi-lo)/Math.max(a,1e-6);
+    if(var_ < bestVar){ bestVar = var_; bestSt = st; } }
+  const R = meas(bestSt);
+  V.ST = bestSt;
+  V.AMN = Math.max(0, redondea(R.areaPct*0.8, .5)); V.AMX = Math.min(100, redondea(R.areaPct*1.2, .5));
+  V.BMN = Math.max(0, redondea(R.boxPct*0.8, .5));  V.BMX = Math.min(100, redondea(R.boxPct*1.2, .5));
+  V.PMN = Math.max(0, redondea(R.perim*0.8, 50));   V.PMX = redondea(R.perim*1.2, 50);
+  const anc = R.ancho ? R.checks.find(c=>c.n==='Ancho (sección)')?.v : null;
+  if(anc){ V.CMN = Math.max(0, Math.round(anc*0.7)); V.CMX = Math.round(anc*1.3); }
+  save(); renderParams(); reanalyze(true);
+  const R2 = imgs[sel].R;
+  $('esNota').innerHTML = `Ajustado a <b>${esc(it.name)}</b>: umbral ST ${bestSt} (el más estable), área ${R.areaPct.toFixed(1)} %, caja ${R.boxPct.toFixed(1)} %, perímetro ${Math.round(R.perim)} px, rangos ±20 %. ` +
+    (R2.pass ? '<b>Esta foto pasa.</b>' : `<b>Sigue fallando:</b> ${esc(R2.checks.filter(c=>!c.ok).map(c=>c.why||c.n).join(' · '))}`) +
+    ' Revisa que las demás imágenes sigan bien con <b>Sugerir rangos</b> o a mano.';
+};
+
