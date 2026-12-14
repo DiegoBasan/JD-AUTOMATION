@@ -1,147 +1,231 @@
-/* Diagnóstico del dispensado (ARC): marcas en un dibujo cómo sale el cordón y te dice qué mover en la línea ARC.
-   Convención del dibujo (confirmar en la máquina con una pieza): arriba = Y+ (atrás), derecha = X+. Ángulos en grados, 0° = derecha, antihorario.
-   El arco va de SA a SA+IA. Su centro = inicio − (XR·cos SA, YR·sin SA). */
+/* Paso 1 · Dispensado (ARC). Eliges cómo salió el cordón con tarjetas visuales; la app dibuja tu cordón,
+   calcula qué cambiar en la línea ARC y dibuja cómo quedaría después. Sin tener que saber ARC.
+   Convención del dibujo (confirmar con una pieza): arriba = atrás (Y+), derecha = X+. Ángulos: 0° = derecha, antihorario. */
 const $ = id => document.getElementById(id);
 const esc = s => String(s??'').replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const EJ = 'ARC X=0.0,Y=-2.2,XR=2.2,YR=2.2,SA=270,IA=370,VS=5,VA=25,LI=0,LO=10,DR=10,SR=10,ST=200';
 const norm = a => ((a % 360) + 360) % 360;
 const r3 = v => Math.round(v*1000)/1000;
+const dist = (a, b) => { const d = Math.abs(norm(a - b)); return Math.min(d, 360 - d); };
 
-function leer(txt){
+export function leer(txt){
   const m = String(txt||'').trim().match(/^\s*#?\s*ARC\s+(.*)$/i); if(!m) return null;
   const o = {}; m[1].split(',').forEach(kv=>{ const k = kv.trim().match(/^([A-Z]+)\s*=\s*(-?[\d.]+)/i); if(k) o[k[1].toUpperCase()] = parseFloat(k[2]); });
   for(const k of ['X','Y','XR','YR','SA','IA']) if(o[k] === undefined) return null;
   return {o, orden: m[1].split(',').map(kv=>kv.trim().split('=')[0].toUpperCase()).filter(Boolean)};
 }
-function escribir(o, orden){
+export function escribir(o, orden){
   const keys = [...orden]; Object.keys(o).forEach(k=>{ if(!keys.includes(k)) keys.push(k); });
   return 'ARC ' + keys.map(k=>`${k}=${Number.isInteger(o[k]) ? o[k] : r3(o[k])}`).join(',');
 }
+const defaults = o => ({LI:0, LO:0, DR:10, ST:0, SR:0, ...o});
 
-/* ---------- geometría ---------- */
-function centro(o){ const a = o.SA*Math.PI/180; return { x: o.X - o.XR*Math.cos(a), y: o.Y - o.YR*Math.sin(a) }; }
+/* Un síntoma se convierte en una marca sobre el círculo: ángulo absoluto según dónde pasa. */
+function angulo(o, loc){   // loc: 'ini' | 'fin' | 'medio'
+  if(loc === 'ini') return norm(o.SA + 10);
+  if(loc === 'fin') return norm(o.SA + o.IA - 10);
+  return norm(o.SA + o.IA/2);
+}
 
-/* Reglas. Cada marca: {tipo:'hueco'|'bola', ang} (ángulo absoluto del dibujo).
-   Devuelve lista de {que, por, cambio:{K:valor}} y la línea nueva. */
-export function diagnostico(line, marcas, centroMarcado){
-  const ar = leer(line); if(!ar) return {error:'La línea no es ARC (debe traer X, Y, XR, YR, SA e IA).'};
-  const o = {...ar.o}; if(o.LI===undefined) o.LI = 0; if(o.LO===undefined) o.LO = 0; if(o.DR===undefined) o.DR = 10; if(o.ST===undefined) o.ST = 0; if(o.SR===undefined) o.SR = 0;
-  const N = {...o}, out = [];
+/* ---------- reglas: síntomas → cambios en la línea ---------- */
+export function diagnostico(line, sint){
+  const ar = leer(line); if(!ar) return {error:'La línea no es ARC (le faltan X, Y, XR, YR, SA o IA).'};
+  const o = defaults(ar.o), N = {...o}, cambios = [];
   const IA = o.IA, SA = o.SA;
-  const rel = a => norm(a - SA);   // 0 = inicio del arco, va hasta IA
+  const add = (que, por, cambio) => { Object.assign(N, cambio); cambios.push({que, por, cambio}); };
 
-  for(const m of marcas){
-    const r = rel(m.ang);
-    const cubre = IA >= 360 || r <= IA + 1;
-    const dist = (a, b) => { const d = Math.abs(norm(a - b)); return Math.min(d, 360 - d); };   // distancia en círculo
-    const fin = norm(IA);                       // dónde termina el arco (mod 360)
-    const dI = dist(r, 0), dF = dist(r, fin);
-    const cerca_ini = dI < 35 && dI <= dF, cerca_fin = dF < 35 && dF < dI;
-    if(m.tipo === 'hueco'){
-      if(!cubre){ out.push({que:`Hueco a ${Math.round(m.ang)}° (fuera del arco)`, por:`Tu arco solo va de ${SA}° a ${norm(SA+IA).toFixed(0)}°. Ese tramo no se dispensa: sube IA o mueve SA.`, cambio:{IA: IA + Math.ceil((r - IA + 10)/10)*10}}); }
-      else if(cerca_fin){
-        if(N.LO > 0){ N.LO = Math.max(0, N.LO - 10); out.push({que:'Hueco al final del arco', por:'El DELO se apaga antes de terminar: bajé LO (lead out) 10°.', cambio:{LO:N.LO}}); }
-        else { N.IA = IA + 10; out.push({que:'Hueco al final del arco', por:'LO ya está en 0; subo IA 10° para que el arco termine más adelante.', cambio:{IA:N.IA}}); }
-      }
-      else if(cerca_ini){
-        if(N.LI > 0){ N.LI = Math.max(0, r3(N.LI - 0.5)); out.push({que:'Hueco al inicio del arco', por:'El DELO arranca tarde: bajé LI (lead in) 0.5 mm.', cambio:{LI:N.LI}}); }
-        else { N.SA = norm(SA - 10); N.IA = IA + 10; out.push({que:'Hueco al inicio del arco', por:'LI ya está en 0; empiezo el arco 10° antes (SA −10) y lo alargo 10° para no mover el final.', cambio:{SA:N.SA, IA:N.IA}}); }
-      }
-      else { N.DR = Math.min(100, N.DR + 5); out.push({que:`Hueco en medio (${Math.round(m.ang)}°)`, por:'Poco DELO en ese tramo: subí DR 5%. Antes revisa que el centro esté bien (abajo) y que no haya burbuja (purga).', cambio:{DR:N.DR}}); }
-    }
-    if(m.tipo === 'bola'){
-      if(cerca_ini){ N.DR = Math.max(1, N.DR - 5); out.push({que:'Bola al inicio', por:'Sale mucho DELO al arrancar: bajé DR 5%.', cambio:{DR:N.DR}}); }
-      else if(cerca_fin){ N.ST = N.ST + 50; N.SR = Math.min(100, N.SR + 10); out.push({que:'Bola al final', por:'Queda una gota al soltar: más suck back (ST +50 ms y SR +10%).', cambio:{ST:N.ST, SR:N.SR}}); }
-      else { N.DR = Math.max(1, N.DR - 5); out.push({que:`Bola en medio (${Math.round(m.ang)}°)`, por:'Demasiado DELO en ese tramo: bajé DR 5%.', cambio:{DR:N.DR}}); }
+  if(sint.hueco){
+    const {loc} = sint.hueco;
+    if(loc === 'fin'){
+      if(N.LO > 0) add('El cordón se apaga antes del final', `Bajo LO (dónde se apaga) de ${N.LO}° a ${Math.max(0, N.LO-10)}°: así el DELO llega hasta el final del círculo.`, {LO: Math.max(0, N.LO-10)});
+      else add('El cordón se apaga antes del final', `LO ya está en 0. Alargo el arco 10° (IA ${IA} → ${IA+10}).`, {IA: IA+10});
+    } else if(loc === 'ini'){
+      if(N.LI > 0) add('El cordón arranca tarde', `Bajo LI (cuánto espera antes de salir el DELO) de ${N.LI} a ${r3(Math.max(0, N.LI-0.5))} mm.`, {LI: r3(Math.max(0, N.LI-0.5))});
+      else add('El cordón arranca tarde', `Empiezo el arco 10° antes (SA ${SA} → ${norm(SA-10)}) y lo alargo 10° para no mover el final.`, {SA: norm(SA-10), IA: IA+10});
+    } else {
+      add('Falta DELO en medio del círculo', `Subo DR (velocidad de salida) de ${N.DR}% a ${Math.min(100,N.DR+5)}%. Antes revisa que no haya burbuja (purga) y que esté centrado.`, {DR: Math.min(100, N.DR+5)});
     }
   }
-  if(centroMarcado){
-    const dx = centroMarcado.dx, dy = centroMarcado.dy;   // mm, relativos al centro que calcula el ARC
-    if(Math.hypot(dx,dy) > 0.02){
-      N.X = r3(o.X - dx); N.Y = r3(o.Y - dy);
-      out.unshift({que:`Cordón corrido ${dx>0?'a la derecha':'a la izquierda'} ${Math.abs(dx).toFixed(2)} mm y ${dy>0?'atrás':'adelante'} ${Math.abs(dy).toFixed(2)} mm`, por:'Mueve el arco en sentido contrario para centrarlo: X y Y se restan el corrimiento. Primero centra; lo demás depende de esto.', cambio:{X:N.X, Y:N.Y}});
-    }
+  if(sint.bola){
+    const {loc} = sint.bola;
+    if(loc === 'ini') add('Bola al inicio', `Sale mucho DELO al arrancar: bajo DR de ${N.DR}% a ${Math.max(1,N.DR-5)}%.`, {DR: Math.max(1, N.DR-5)});
+    else if(loc === 'fin') add('Bola al final', `Queda una gota al soltar: más jaloneo (suck back): ST ${N.ST} → ${N.ST+50} ms y SR ${N.SR} → ${Math.min(100,N.SR+10)}%.`, {ST: N.ST+50, SR: Math.min(100, N.SR+10)});
+    else add('Bola en medio', `Sale mucho DELO en ese tramo: bajo DR de ${N.DR}% a ${Math.max(1,N.DR-5)}%.`, {DR: Math.max(1, N.DR-5)});
   }
-  if(!out.length) return {ok:true, out:[], nueva: line.trim(), nota:'No marcaste nada raro. Si la VIS sigue fallando, prueba la sección de visión (ST, PMN/PMX) en el laboratorio.'};
-  const cambios = {}; out.forEach(x=>Object.assign(cambios, x.cambio));
-  // aplica el resultado completo (las reglas se encadenan)
-  const fin = {...ar.o, ...cambios};
-  return {ok:true, out, nueva: escribir(fin, ar.orden), nota:'Cambia un bloque a la vez, valida con una pieza buena y pesa 3 dispensados con foto.'};
+  if(sint.delgado) add('Cordón delgado', `Subo DR de ${N.DR}% a ${Math.min(100,N.DR+10)}%: sale más DELO por cada grado.`, {DR: Math.min(100, N.DR+10)});
+  if(sint.grueso)  add('Cordón grueso', `Bajo DR de ${N.DR}% a ${Math.max(1,N.DR-10)}%: sale menos DELO por cada grado.`, {DR: Math.max(1, N.DR-10)});
+  if(sint.desc){
+    const {dir, mm} = sint.desc;
+    const v = {arriba:[0,mm], abajo:[0,-mm], izq:[-mm,0], der:[mm,0]}[dir];   // desplazamiento del cordón (mm)
+    const nX = r3(o.X - v[0]), nY = r3(o.Y - v[1]);
+    const txt = {arriba:'arriba (atrás)', abajo:'abajo (adelante)', izq:'a la izquierda', der:'a la derecha'}[dir];
+    add('Cordón descentrado hacia ' + txt, `Muevo el inicio del arco en sentido contrario ${mm.toFixed(2)} mm: X ${o.X} → ${nX}, Y ${o.Y} → ${nY}.`, {X: nX, Y: nY});
+  }
+  const fin = escribir(N, ar.orden);
+  if(!cambios.length) return {ok:true, cambios, nueva: line.trim(), N, o};
+  return {ok:true, cambios, nueva: fin, N, o};
+}
+
+/* ---------- dibujo del cordón (SVG 300×300) ---------- */
+const C = 150, RR = 108;
+function puntos(o, a, rx, ry, cx, cy){ const t = a*Math.PI/180; return [cx + rx*Math.cos(t), cy - ry*Math.sin(t)]; }
+export function cordonSVG(line, sint = {}, {titulo = '', mini = false} = {}){
+  const ar = leer(line); if(!ar) return '<svg viewBox="0 0 300 300"></svg>';
+  const o = defaults(ar.o); const k = RR / o.XR, rx = o.XR*k, ry = o.YR*k;
+  let cx = C, cy = C;
+  if(sint.desc){ const mm = sint.desc.mm, v = {arriba:[0,mm], abajo:[0,-mm], izq:[-mm,0], der:[mm,0]}[sint.desc.dir]; cx += v[0]*k; cy -= v[1]*k; }
+  const anchoBase = (o.DR/100) * 9 + 5;
+  const ancho = anchoBase + (sint.delgado ? -3.5 : 0) + (sint.grueso ? 4.5 : 0);
+  // arco visible: desde SA+LI (mm → grados) hasta SA+IA−LO
+  const gradoMM = 180/Math.PI / o.XR;
+  const a0 = o.SA + o.LI*gradoMM, a1 = o.SA + o.IA - o.LO;
+  const gaps = [];
+  if(sint.hueco){ const c = angulo(o, sint.hueco.loc); gaps.push([c-(sint.hueco.loc==="medio"?30:26), c+(sint.hueco.loc==="medio"?30:26)]); }
+  const visible = a => { if(a < a0 - 0.01 || a > a1 + 0.01 && o.IA < 360) return false; return !gaps.some(([g0,g1]) => { const d = norm(a - g0), w = norm(g1 - g0); return d <= w; }); };
+  let trozos = [], cur = null;
+  for(let a = a0; a <= a1 + 0.01; a += 2){ const ok = visible(a) && (o.IA >= 360 ? true : a <= a1); if(ok){ if(!cur) cur = []; cur.push(puntos(o,a,rx,ry,cx,cy)); } else if(cur){ trozos.push(cur); cur = null; } }
+  if(cur) trozos.push(cur);
+  const dib = trozos.map(t => `<path d="M${t.map(p=>p[0].toFixed(1)+' '+p[1].toFixed(1)).join(' L')}" fill="none" stroke="#FF7F66" stroke-width="${ancho.toFixed(1)}" stroke-linecap="round" stroke-linejoin="round"/>`).join('');
+  const bolas = [];
+  if(sint.bola){ const c = angulo(o, sint.bola.loc); const [x,y] = puntos(o,c,rx,ry,cx,cy); bolas.push(`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(ancho/2+6).toFixed(1)}" fill="#F0A500" stroke="#fff" stroke-width="2"/>`); }
+  const ref = `<circle cx="${C}" cy="${C}" r="${RR}" fill="none" stroke="#8A8F98" stroke-dasharray="3 5" stroke-width="1.2"/>`;
+  const guia = sint.desc ? `<line x1="${C}" y1="${C}" x2="${cx.toFixed(1)}" y2="${cy.toFixed(1)}" stroke="#E5484D" stroke-width="2" stroke-dasharray="4 4"/>` : '';
+  const hueco = sint.hueco ? (() => { const c = angulo(o, sint.hueco.loc); const [x,y] = puntos(o,c,rx,ry,C,C); return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(ancho/2+8).toFixed(1)}" fill="none" stroke="#E5484D" stroke-width="2.5" stroke-dasharray="3 3"/>`; })() : '';
+  return `<svg viewBox="0 0 300 300" role="img" aria-label="${esc(titulo)}">
+    <circle cx="${C}" cy="${C}" r="${RR+1}" fill="var(--svgbg,transparent)"/>${ref}${guia}${dib}${bolas.join('')}${hueco}
+    ${mini?'':`<text x="${C}" y="16" text-anchor="middle" font-size="12" fill="#8A8F98">atrás</text><text x="${C}" y="296" text-anchor="middle" font-size="12" fill="#8A8F98">adelante</text>`}
+  </svg>`;
 }
 
 /* ---------- interfaz ---------- */
-export function montar(root){
-  let marcas = [], centroM = null, modo = 'hueco';
-  const S = 300, C = S/2, R = 110;
-  root.innerHTML = `
-    <h2>0 · Cómo sale tu dispensado → qué mover <small>no necesitas saber ARC: marca en el dibujo</small></h2>
-    <div class="ar-lay">
-      <div>
-        <label class="ar-lab">Tu línea ARC <small>(la del archivo de dispensado)</small></label>
-        <textarea id="arIn" class="ar-in" spellcheck="false">${esc(EJ)}</textarea>
-        <div class="ar-tools" id="arTools">
-          <button data-m="hueco" class="on">Marcar hueco (falta DELO)</button>
-          <button data-m="bola">Marcar bola (sobra)</button>
-          <button data-m="centro">Marcar centro real del cordón</button>
-          <button data-m="borrar">Borrar marcas</button>
-        </div>
-        <div class="ar-svg"><svg id="arSvg" viewBox="0 0 ${S} ${S}" aria-label="Dibujo del dispensado">
-          <circle cx="${C}" cy="${C}" r="${R}" fill="none" stroke="#8A8F98" stroke-dasharray="4 5" stroke-width="1.5"/>
-          <path id="arArc" fill="none" stroke="#FF7F66" stroke-width="14" stroke-linecap="round" opacity=".45"/>
-          <g id="arMar"></g>
-          <line x1="${C}" y1="10" x2="${C}" y2="${S-10}" stroke="#8A8F98" stroke-width=".5"/>
-          <line x1="10" y1="${C}" x2="${S-10}" y2="${C}" stroke="#8A8F98" stroke-width=".5"/>
-          <text x="${C}" y="18" text-anchor="middle" font-size="12" fill="#8A8F98">atrás (Y+)</text>
-          <text x="${C}" y="${S-6}" text-anchor="middle" font-size="12" fill="#8A8F98">adelante</text>
-          <text x="${S-8}" y="${C-6}" text-anchor="end" font-size="12" fill="#8A8F98">X+</text>
-        </svg></div>
-        <div class="ar-hint" id="arHint"></div>
-        <div class="ar-btns"><button class="btn dark" id="arGo">¿Qué muevo?</button></div>
-      </div>
-      <div><div id="arOut" class="ar-out"><div class="ar-empty">Pega tu línea, marca en el dibujo cómo sale el cordón y toca <b>¿Qué muevo?</b>.</div></div></div>
-    </div>`;
-  const hint = {
-    hueco:'Toca el dibujo donde <b>falta DELO</b> (puedes marcar varios).',
-    bola:'Toca donde <b>sobra DELO</b> o hace bola.',
-    centro:'Toca el <b>centro real</b> del cordón (solo una vez). Si está bien centrado, no lo marques.',
-    borrar:'Borra todas las marcas y empieza de nuevo.'};
-  function dibujar(){
-    const ar = leer($('arIn').value);
-    if(ar){ const a0 = ar.o.SA, a1 = a0 + ar.o.IA, rad = (a) => ({x: C + R*Math.cos(a*Math.PI/180), y: C - R*Math.sin(a*Math.PI/180)});
-      if(ar.o.IA >= 360) $('arArc').setAttribute('d', `M${C-R} ${C} a${R} ${R} 0 1 0 ${2*R} 0 a${R} ${R} 0 1 0 ${-2*R} 0`);
-      else { const p0 = rad(a0), p1 = rad(a1), large = ar.o.IA > 180 ? 1 : 0;
-        $('arArc').setAttribute('d', `M${p0.x.toFixed(1)} ${p0.y.toFixed(1)} A${R} ${R} 0 ${large} 0 ${p1.x.toFixed(1)} ${p1.y.toFixed(1)}`); } }
-    else $('arArc').setAttribute('d','');
-    $('arMar').innerHTML = marcas.map(m=>{ const a = m.ang*Math.PI/180; const x = C + R*Math.cos(a), y = C - R*Math.sin(a);
-      return m.tipo==='hueco' ? `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="9" fill="none" stroke="#E5484D" stroke-width="3"/>` : `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="9" fill="#F0A500" stroke="#fff" stroke-width="1.5"/>`; }).join('')
-      + (centroM ? `<circle cx="${centroM.px}" cy="${centroM.py}" r="6" fill="#3A6DFF" stroke="#fff" stroke-width="2"/>` : '');
-    $('arHint').innerHTML = hint[modo] + ` <span style="color:var(--ink2)">Marcas: ${marcas.length}${centroM?' + centro':''}</span>`;
-  }
-  $('arTools').onclick = e => { const b = e.target.closest('[data-m]'); if(!b) return; modo = b.dataset.m;
-    if(modo==='borrar'){ marcas = []; centroM = null; modo = 'hueco'; }
-    $('arTools').querySelectorAll('button').forEach(x=>x.classList.toggle('on', x.dataset.m===modo)); dibujar(); };
-  $('arSvg').addEventListener('click', e => {
-    const svg = $('arSvg'), pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
-    const p = pt.matrixTransform(svg.getScreenCTM().inverse()), dx = p.x - C, dy = C - p.y;   // dy hacia arriba = Y+
-    const ar = leer($('arIn').value); if(!ar){ alert('Primero pega una línea ARC válida.'); return; }
-    if(modo === 'centro'){
-      const c = centro(ar.o), k = ar.o.XR / R;   // mm por píxel
-      const mmx = dx*k, mmy = dy*k;
-      centroM = {px: p.x, py: p.y, dx: mmx - 0, dy: mmy - 0};
-      // corrimiento respecto al centro que el ARC calcula (el dibujo está centrado en ese centro)
-    } else {
-      marcas.push({tipo: modo, ang: norm(Math.atan2(dy, dx)*180/Math.PI)});
-    }
-    dibujar();
-  });
-  $('arGo').onclick = () => {
-    const c = centroM ? {dx: centroM.dx, dy: centroM.dy} : null;
-    const res = diagnostico($('arIn').value, marcas, c);
-    if(res.error){ $('arOut').innerHTML = `<div class="ar-empty bad">${esc(res.error)}</div>`; return; }
-    $('arOut').innerHTML = (res.out.length ? res.out.map(x=>`<div class="ar-it"><b>${esc(x.que)}</b><span>${esc(x.por)}</span></div>`).join('') : `<div class="ar-empty">${esc(res.nota)}</div>`)
-      + (res.out.length ? `<div class="ar-new"><small>Línea nueva (sin tocar el resto)</small><code id="arNew">${esc(res.nueva)}</code><button class="btn" id="arCopy">Copiar línea</button></div><div class="ar-note">${esc(res.nota)}</div>` : '');
-    if($('arCopy')) $('arCopy').onclick = () => navigator.clipboard?.writeText(res.nueva).then(()=>{ $('arCopy').textContent = '¡Copiada!'; }).catch(()=>{});
+const TARJETAS = [
+  {k:'ok',     t:'Salió bien',         s:'Cierra el círculo, parejo y centrado'},
+  {k:'hueco',  t:'No cierra el círculo', s:'Falta DELO en una parte'},
+  {k:'bola_f', t:'Bola al final',      s:'Una gota al terminar'},
+  {k:'bola_i', t:'Bola al inicio',     s:'Un montón al arrancar'},
+  {k:'delg',   t:'Cordón delgado',     s:'Se ve flaco'},
+  {k:'grue',   t:'Cordón grueso',      s:'Se ve gordo o encharcado'},
+  {k:'desc',   t:'Descentrado',        s:'Está corrido hacia un lado'},
+];
+const UBIC = {ini:'Al inicio', medio:'En medio', fin:'Al final'};
+const DIRS = {arriba:'↑ arriba (atrás)', abajo:'↓ abajo (adelante)', izq:'← izquierda', der:'→ derecha'};
+
+export function montar(root, {onNext} = {}){
+  let line = EJ, sel = {}, res = null;
+  const sintomas = () => {
+    const s = {};
+    if(sel.hueco) s.hueco = {loc: sel.hueco};
+    if(sel.bola_f) s.bola = {loc:'fin'}; if(sel.bola_i) s.bola = {loc:'ini'};
+    if(sel.delg) s.delgado = true; if(sel.grue) s.grueso = true;
+    if(sel.desc) s.desc = {dir: sel.descDir || 'arriba', mm: sel.descMM || 0.3};
+    return s;
   };
-  $('arIn').addEventListener('input', dibujar);
-  dibujar();
+  const hayFalla = () => Object.keys(sel).some(k => sel[k] && !['descDir','descMM','hueco_loc'].includes(k));
+  root.innerHTML = `
+  <div class="ar-head">
+    <div><span class="paso">Paso 1</span><h2>Dispensado (ARC)</h2><p>Primero que el cordón salga bien. Elige cómo salió y te digo qué mover.</p></div>
+  </div>
+  <div class="ar-grid">
+    <div class="ar-col">
+      <div class="ar-box">
+        <div class="ar-lab">¿Cómo salió tu cordón?</div>
+        <div class="ar-cards" id="arCards"></div>
+        <div class="ar-sub" id="arSub"></div>
+      </div>
+      <div class="ar-box ar-fold" id="arFold">
+        <button class="ar-link" id="arEditBtn">⚙ Ver / editar la línea ARC de la máquina</button>
+        <div id="arEdit" hidden>
+          <textarea id="arIn" class="ar-in" spellcheck="false">${esc(line)}</textarea>
+          <div class="ar-hint">Es la línea que está en el archivo de dispensado. Si la cambias, el dibujo se actualiza.</div>
+        </div>
+      </div>
+    </div>
+    <div class="ar-col">
+      <div class="ar-box">
+        <div class="ar-lab">Así se ve tu cordón</div>
+        <div class="ar-pair">
+          <figure><figcaption>Ahora</figcaption><div id="arNow"></div></figure>
+          <figure><figcaption id="arNewCap">Después del cambio</figcaption><div id="arNew"></div></figure>
+        </div>
+        <div class="ar-leg"><span><i style="background:#FF7F66"></i>DELO</span><span><i style="background:#F0A500"></i>bola</span><span><i class="dash"></i>círculo ideal</span><span><i class="dash red"></i>falla</span></div>
+      </div>
+      <div class="ar-box" id="arRes"></div>
+    </div>
+  </div>
+  <div class="ar-foot"><button class="ar-btn ghost" id="arCalc">Calcular qué cambiar</button><button class="ar-btn" id="arNextBtn" disabled>Ya quedó bien → Paso 2: Visión →</button></div>`;
+
+  function pintarTarjetas(){
+    const t = $('arCards'); t.innerHTML = TARJETAS.map(x => {
+      const on = x.k === 'ok' ? (!hayFalla()) : !!sel[x.k];
+      return `<button class="ar-card${on?' on':''}" data-k="${x.k}"><span class="ar-ic">${icono(x.k)}</span><b>${x.t}</b><small>${x.s}</small></button>`; }).join('');
+    let sub = '';
+    if(sel.hueco) sub += `<div class="ar-opts"><span>¿Dónde falta?</span>${['ini','medio','fin'].map(l=>`<button data-loc="hueco:${l}" class="${sel.hueco===l?'on':''}">${UBIC[l]}</button>`).join('')}</div>`;
+    if(sel.bola_f) sub += '';
+    if(sel.desc) sub += `<div class="ar-opts"><span>¿Hacia dónde?</span>${Object.entries(DIRS).map(([k,v])=>`<button data-dir="${k}" class="${(sel.descDir||'arriba')===k?'on':''}">${v}</button>`).join('')}</div><div class="ar-opts"><span>¿Qué tanto?</span><button data-mm="0.2" class="${(sel.descMM||0.3)===0.2?'on':''}">Poco (0.2 mm)</button><button data-mm="0.3" class="${(sel.descMM||0.3)===0.3?'on':''}">Medio (0.3)</button><button data-mm="0.5" class="${(sel.descMM||0.3)===0.5?'on':''}">Mucho (0.5)</button></div>`;
+    $('arSub').innerHTML = sub;
+  }
+  function pintarDibujo(){
+    const s = sintomas();
+    $('arNow').innerHTML = cordonSVG(line, s, {titulo:'Cordón actual'});
+    if(res){ $('arNew').innerHTML = cordonSVG(res.nueva, {}, {titulo:'Cordón después'}); }
+    else $('arNew').innerHTML = '<div class="ar-ph">Toca <b>Calcular qué cambiar</b></div>';
+  }
+  function icono(k){
+    const c = '#141416', a = '#FF7F66';
+    const base = `<svg viewBox="0 0 40 40" fill="none" stroke-linecap="round">`;
+    const ring = (extra='') => `<circle cx="20" cy="20" r="13" stroke="#8A8F98" stroke-dasharray="2 3" stroke-width="1.2"/>${extra}`;
+    const arc = (a0,a1,w=4,col=a) => { const p = (ang)=>[20+13*Math.cos(ang*Math.PI/180), 20-13*Math.sin(ang*Math.PI/180)]; const [x0,y0]=p(a0),[x1,y1]=p(a1); return `<path d="M${x0.toFixed(1)} ${y0.toFixed(1)} A13 13 0 ${a1-a0>180?1:0} 0 ${x1.toFixed(1)} ${y1.toFixed(1)}" stroke="${col}" stroke-width="${w}"/>`; };
+    const m = {
+      ok: base + ring() + arc(-30, 300, 4.5) + '</svg>',
+      hueco: base + ring() + arc(-30, 120, 4.5) + arc(160, 290, 4.5,'#E5484D').replace('stroke-width','stroke-dasharray="2 3" stroke-width') + '</svg>',
+      bola_f: base + ring() + arc(-30, 300, 4) + `<circle cx="${20+13*Math.cos(-30*Math.PI/180)}" cy="${20-13*Math.sin(-30*Math.PI/180)}" r="4.5" fill="#F0A500"/></svg>`,
+      bola_i: base + ring() + arc(-30, 300, 4) + `<circle cx="${20+13*Math.cos(300*Math.PI/180)}" cy="${20-13*Math.sin(300*Math.PI/180)}" r="4.5" fill="#F0A500"/></svg>`,
+      delg: base + ring() + arc(-30, 300, 1.8) + '</svg>',
+      grue: base + ring() + arc(-30, 300, 8) + '</svg>',
+      desc: base + ring() + `<circle cx="26" cy="16" r="10" stroke="#FF7F66" stroke-width="5"/><path d="M22 18 L12 8" stroke="#E5484D" stroke-width="2" stroke-dasharray="2 2"/></svg>`,
+    };
+    return m[k] || '';
+  }
+  function pintarRes(){
+    if(!res){ $('arRes').innerHTML = `<div class="ar-ph">Aquí verás <b>qué cambiar</b> y por qué, en palabras simples.</div>`; return; }
+    if(res.error){ $('arRes').innerHTML = `<div class="ar-err">${esc(res.error)}</div>`; return; }
+    if(!res.cambios.length){ $('arRes').innerHTML = `<div class="ar-ok">✓ No hay nada que cambiar. Marca lo que ves en las tarjetas y vuelve a calcular.</div>`; $('arNextBtn').disabled = false; return; }
+    $('arRes').innerHTML = `<div class="ar-lab">Qué cambiar</div>
+      ${res.cambios.map((c,i)=>`<div class="ar-step"><span class="n">${i+1}</span><div><b>${esc(c.que)}</b><p>${esc(c.por)}</p></div></div>`).join('')}
+      <div class="ar-new"><small>Línea nueva (copia y pega en la máquina)</small><code id="arCode">${esc(res.nueva)}</code>
+        <div class="ar-row"><button class="ar-btn small" id="arApply">Aplicar a mi línea</button><button class="ar-btn small ghost" id="arCopy">Copiar</button></div></div>
+      <div class="ar-note">Cambia un valor a la vez, pesa 3 dispensados con foto y revisa que cierre el círculo.</div>`;
+    $('arApply').onclick = () => { line = res.nueva; $('arIn').value = line; res = null; sel = {}; pintarTodo(); $('arEdit').hidden = false; };
+    $('arCopy').onclick = () => navigator.clipboard?.writeText(res.nueva).then(()=>{ $('arCopy').textContent = '¡Copiada!'; }).catch(()=>{});
+    $('arNextBtn').disabled = false;
+  }
+  function pintarTodo(){ pintarTarjetas(); pintarDibujo(); pintarRes(); }
+
+  $('arCards').onclick = e => { const b = e.target.closest('[data-k]'); if(!b) return; const k = b.dataset.k;
+    if(k === 'ok'){ sel = {}; } else {
+      const quien = k === 'bola_f' || k === 'bola_i' ? ['bola_f','bola_i'] : [k];
+      const on = !sel[k]; quien.forEach(q=>delete sel[q]); if(on){ sel[k] = true; if(k==='hueco') sel.hueco = sel.hueco || 'fin'; if(k==='desc'){ sel.descDir = sel.descDir||'arriba'; sel.descMM = sel.descMM||0.3; } if(k==='bola_f'||k==='bola_i'){} }
+      if(k==='hueco' && !on) delete sel.hueco;
+    }
+    res = null; pintarTodo(); };
+  $('arSub').onclick = e => {
+    const l = e.target.closest('[data-loc]'); if(l){ sel.hueco = l.dataset.loc.split(':')[1]; }
+    const d = e.target.closest('[data-dir]'); if(d){ sel.descDir = d.dataset.dir; }
+    const m = e.target.closest('[data-mm]'); if(m){ sel.descMM = +m.dataset.mm; }
+    if(l||d||m){ res = null; pintarTodo(); }
+  };
+  // bolas: el lugar se elige con un segundo paso (inicio o final)
+  $('arCards').addEventListener('click', e => {});
+  $('arEditBtn').onclick = () => { $('arEdit').hidden = !$('arEdit').hidden; };
+  $('arIn').addEventListener('input', () => { line = $('arIn').value; res = null; pintarTodo(); });
+  $('arCalc').onclick = () => {
+    const s = sintomas();
+    if(!leer(line)){ res = {error:'La línea no es ARC. Revísala en "Ver / editar la línea ARC".'}; pintarTodo(); return; }
+    // bola: se pide ubicación si no está ni al inicio ni al final
+    if(sel.bola_f) sel.bola_loc = 'fin';
+    const sf = sintomas();
+    if(!Object.keys(sf).length){ res = {cambios:[], nueva: line}; pintarTodo(); return; }
+    res = diagnostico(line, sf); pintarTodo(); };
+  $('arNextBtn').onclick = () => { if(onNext) onNext(); };
+  pintarTodo();
 }

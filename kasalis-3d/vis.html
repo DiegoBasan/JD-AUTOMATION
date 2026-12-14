@@ -33,31 +33,79 @@ a{color:inherit;text-decoration:none}
 .grid{display:grid;gap:14px;grid-template-columns:1fr}
 @media(min-width:1000px){.grid{grid-template-columns:minmax(0,1.5fr) minmax(340px,1fr)}}
 .card{background:var(--chip);border-radius:24px;padding:16px}
-#arcCard h2{margin:0 0 10px;font-size:16px}
-.ar-lay{display:grid;gap:14px}
-@media(min-width:900px){.ar-lay{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
-.ar-lab{display:block;font-size:12px;font-weight:700;color:var(--ink2);margin-bottom:6px}
-.ar-in{width:100%;box-sizing:border-box;min-height:64px;border:1px solid var(--line);border-radius:14px;padding:10px;font:13px/1.5 ui-monospace,Menlo,monospace;background:var(--bg);color:inherit;resize:vertical}
-.ar-tools{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
-.ar-tools button{border:1px solid var(--line);background:var(--bg);color:inherit;border-radius:99px;padding:7px 12px;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
-.ar-tools button.on{background:var(--ink);color:var(--bg);border-color:transparent}
-.ar-svg{max-width:300px;margin:0 auto}
-.ar-svg svg{width:100%;height:auto;cursor:crosshair;touch-action:none;background:var(--bg);border-radius:20px}
-.ar-hint{font-size:13px;color:var(--ink);margin:8px 2px}
-.ar-btns{margin-top:8px}
-.ar-out{display:grid;gap:8px;align-content:start}
-.ar-it{background:var(--bg);border-radius:14px;padding:10px 12px;display:grid;gap:3px}
-.ar-it b{font-size:14.5px} .ar-it span{font-size:13px;color:var(--ink2);line-height:1.45}
-.ar-new{background:var(--bg);border-radius:14px;padding:10px 12px;display:grid;gap:6px}
-.ar-new code{font:12.5px/1.5 ui-monospace,Menlo,monospace;word-break:break-all}
-.ar-note{font-size:12.5px;color:var(--ink2)}
-.ar-empty{color:var(--ink2);font-size:13.5px;padding:8px 2px}
-.ar-empty.bad{color:#C2292E}
-.ctrls label span{font-size:12.5px}
+/* pasos */
+.steps{display:flex;align-items:center;gap:10px;background:var(--chip);border-radius:999px;padding:6px;max-width:420px;margin:4px auto 16px;box-shadow:0 1px 0 var(--line)}
+.steps button{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;padding:10px 14px;border-radius:999px;font-weight:800;font-size:15px;color:var(--ink2)}
+.steps button span{width:24px;height:24px;border-radius:50%;background:var(--bg);display:grid;place-items:center;font-size:13px;color:var(--ink2)}
+.steps button small{font-size:11px;font-weight:700;opacity:.7}
+.steps button.on{background:var(--ink);color:var(--bg)}
+.steps button.on span{background:var(--kas);color:#fff}
+.steps i{width:24px;height:2px;background:var(--line)}
+.vhead{display:flex;align-items:flex-start;gap:14px;justify-content:space-between;margin:0 0 14px;flex-wrap:wrap}
+.vhead h2,.ar-head h2{margin:2px 0 4px;font-size:26px;letter-spacing:-.02em}
+.vhead p,.ar-head p{margin:0;color:var(--ink2);font-size:15px;max-width:60ch}
+.paso{display:inline-block;font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--kas)}
+.ar-link{font-weight:800;color:var(--ink2);font-size:14px;padding:8px 4px;text-decoration:underline;text-underline-offset:3px}
+.ar-head{margin-bottom:16px}
+.ar-grid{display:grid;gap:14px}
+@media(min-width:980px){.ar-grid{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr)}}
+.ar-col{display:grid;gap:14px;align-content:start}
+.ar-box{background:var(--chip);border-radius:24px;padding:18px}
+.ar-lab{font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--ink2);margin-bottom:12px}
+.ar-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+@media(min-width:620px){.ar-cards{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.ar-card{display:flex;flex-direction:column;align-items:flex-start;gap:6px;text-align:left;padding:12px;border-radius:18px;background:var(--bg);border:2px solid transparent;transition:transform .12s,border-color .12s}
+.ar-card:active{transform:scale(.97)}
+.ar-card.on{border-color:var(--kas);background:color-mix(in srgb,var(--kas) 10%,var(--bg))}
+.ar-card b{font-size:15px;line-height:1.2}
+.ar-card small{font-size:12.5px;color:var(--ink2);line-height:1.3}
+.ar-ic{width:44px;height:44px;border-radius:14px;background:var(--chip);display:grid;place-items:center}
+.ar-ic svg{width:34px;height:34px}
+.ar-sub{display:grid;gap:10px;margin-top:12px}
+.ar-opts{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.ar-opts span{font-size:13px;font-weight:700;color:var(--ink2);margin-right:4px}
+.ar-opts button{padding:9px 13px;border-radius:999px;border:1.5px solid var(--line);font-weight:700;font-size:14px}
+.ar-opts button.on{background:var(--ink);color:var(--bg);border-color:transparent}
+.ar-pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.ar-pair figure{margin:0;background:var(--bg);border-radius:20px;padding:10px}
+.ar-pair figcaption{font-size:13px;font-weight:800;text-align:center;margin-bottom:4px}
+.ar-pair svg{width:100%;height:auto;display:block}
+.ar-ph{color:var(--ink2);font-size:14px;padding:18px 6px;text-align:center}
+.ar-leg{display:flex;flex-wrap:wrap;gap:12px;margin-top:10px;font-size:12.5px;color:var(--ink2);font-weight:700}
+.ar-leg span{display:inline-flex;align-items:center;gap:6px}
+.ar-leg i{width:14px;height:6px;border-radius:3px;display:inline-block}
+.ar-leg i.dash{background:none;border-top:2px dashed #8A8F98;height:0;width:18px}
+.ar-leg i.red{border-color:#E5484D}
+.ar-step{display:grid;grid-template-columns:30px minmax(0,1fr);gap:12px;padding:12px 0;border-top:1px solid var(--line)}
+.ar-step:first-of-type{border-top:0}
+.ar-step .n{width:30px;height:30px;border-radius:50%;background:var(--kas);color:#fff;display:grid;place-items:center;font-weight:800}
+.ar-step b{font-size:15px}
+.ar-step p{margin:3px 0 0;color:var(--ink2);font-size:14px;line-height:1.45}
+.ar-new{background:var(--bg);border-radius:18px;padding:12px;display:grid;gap:8px;margin-top:12px}
+.ar-new small{color:var(--ink2);font-weight:700;font-size:12.5px}
+.ar-new code{font:13px/1.5 ui-monospace,Menlo,monospace;word-break:break-all}
+.ar-row{display:flex;gap:8px;flex-wrap:wrap}
+.ar-btn{height:50px;padding:0 20px;border-radius:999px;background:var(--ink);color:var(--bg);font-weight:800;font-size:15px}
+.ar-btn.small{height:40px;padding:0 16px;font-size:14px}
+.ar-btn.ghost{background:transparent;color:var(--ink);border:2px solid var(--line)}
+.ar-btn:disabled{opacity:.4}
+.ar-foot{display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end;margin-top:14px}
+.ar-fold .ar-link{padding:0}
+.ar-in{width:100%;box-sizing:border-box;min-height:70px;margin-top:10px;border:1px solid var(--line);border-radius:14px;padding:10px;font:13px/1.5 ui-monospace,Menlo,monospace;background:var(--bg);color:inherit}
+.ar-hint{font-size:12.5px;color:var(--ink2);margin-top:6px}
+.ar-note{font-size:13px;color:var(--ink2);margin-top:10px}
+.ar-ok{background:rgba(31,157,85,.12);color:#1F9D55;border-radius:16px;padding:14px;font-weight:700}
+.ar-err{background:rgba(229,72,77,.12);color:#C2292E;border-radius:16px;padding:14px;font-weight:700}
+.glos{margin-top:14px}
+.glos summary{font-weight:800;cursor:pointer;font-size:16px}
+.gl{display:grid;gap:8px;margin-top:12px;grid-template-columns:1fr}
+@media(min-width:800px){.gl{grid-template-columns:1fr 1fr}}
+.gl div{background:var(--bg);border-radius:14px;padding:10px 12px;display:grid;gap:2px}
+.gl b{font-size:14px} .gl span{font-size:13.5px;color:var(--ink2);line-height:1.4}
 .card h2{margin:2px 0 10px;font-size:16px;display:flex;align-items:center;gap:8px}
 .card h2 small{font-weight:600;color:var(--ink2);font-size:12px}
 .lb{font-size:11.5px;font-weight:800;color:var(--ink2);text-transform:uppercase;letter-spacing:.05em;margin:14px 2px 7px}
-.drop{border:2px dashed var(--line);border-radius:18px;padding:18px;text-align:center;color:var(--ink2);font-size:14px;cursor:pointer}
+.drop{display:block;border:2px dashed var(--line);border-radius:18px;padding:18px;text-align:center;color:var(--ink2);font-size:14px;cursor:pointer}
 .drop b{color:var(--ink)}
 .drop.on{border-color:var(--ink);background:var(--bg)}
 .btns{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
@@ -125,8 +173,17 @@ textarea{width:100%;min-height:62px;border-radius:12px;border:1.5px solid var(--
     <button class="rb" data-theme-toggle aria-label="Tema"></button>
   </header>
 
+  <nav class="steps" aria-label="Pasos">
+    <button class="on" data-paso="arc"><span>1</span> Dispensado <small>ARC</small></button>
+    <i></i>
+    <button data-paso="vis"><span>2</span> Visión <small>VIS</small></button>
+  </nav>
+
+  <section id="secArc" class="secc"></section>
+
+  <div id="secVis" class="secc" hidden>
+  <div class="vhead"><div><span class="paso">Paso 2</span><h2>Visión (VIS)</h2><p>La cámara revisa el cordón: <b>verde = pasa</b>, <b>rojo = falla</b>. Úsalo cuando el dispensado ya salga bien.</p></div><button class="ar-link" data-paso="arc">← Volver al dispensado</button></div>
   <div class="grid">
-    <section class="card" id="arcCard"></section>
     <div style="display:grid;gap:14px;align-content:start">
       <section class="card">
         <h2>1 · Imágenes <small>se quedan en tu navegador, no se suben</small></h2>
@@ -172,7 +229,33 @@ textarea{width:100%;min-height:62px;border-radius:12px;border:1.5px solid var(--
     </div>
   </div>
 </div>
+  <details class="card glos"><summary>¿Qué significa cada valor?</summary>
+    <div class="gl">
+      <div><b>EXP</b><span>Qué tanto tiempo ve la cámara. Más tiempo = más claro. La foto de referencia es 80 ms.</span></div>
+      <div><b>LL / LD</b><span>Las luces: LL la línea que pega al cordón; LD la de arriba (ilumina también el sensor, cuidado).</span></div>
+      <div><b>ST</b><span>Qué tan brillante tiene que ser algo para contarlo como DELO. −1 = automático.</span></div>
+      <div><b>RL · RT · RR · RB</b><span>El recuadro donde busca: izquierda, arriba, derecha, abajo (en % de la foto).</span></div>
+      <div><b>AMN · AMX</b><span>Tamaño mínimo y máximo del cordón (en % de la foto). Si es muy grande o muy chico, falla.</span></div>
+      <div><b>PMN · PMX</b><span>Qué tan largo puede ser el contorno del cordón. Un círculo incompleto tiene menos contorno.</span></div>
+      <div><b>BMN · BMX</b><span>Tamaño de la caja que lo encierra.</span></div>
+      <div><b>SM</b><span>1 = busca cosas claras (DELO sobre fondo oscuro). 0 = busca cosas oscuras.</span></div>
+      <div><b>Desenfoque</b><span>Simula el lente fuera de foco. Te dice qué tanto puede moverse el lente sin fallar.</span></div>
+    </div>
+  </details>
+  </div>
+</div>
+
 <script type="module" src="js/vislab.js"></script>
-<script type="module">import {montar} from "./js/arcdiag.js"; montar(document.getElementById("arcCard"));</script>
+<script type="module">
+import {montar} from "./js/arcdiag.js";
+const ver = paso => {
+  document.querySelectorAll('.steps button').forEach(b=>b.classList.toggle('on', b.dataset.paso===paso));
+  document.getElementById('secArc').hidden = paso!=='arc'; document.getElementById('secVis').hidden = paso!=='vis';
+  window.scrollTo({top:0, behavior:'smooth'}); history.replaceState(null,'',paso==='vis'?'#visión':'#dispensado');
+};
+document.querySelectorAll('[data-paso]').forEach(b=>b.addEventListener('click', ()=>ver(b.dataset.paso)));
+montar(document.getElementById('secArc'), {onNext: ()=>ver('vis')});
+if(location.hash==='#visión') ver('vis');
+</script>
 </body>
 </html>
