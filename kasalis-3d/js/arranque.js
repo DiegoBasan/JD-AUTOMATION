@@ -33,16 +33,16 @@ function renderDisp(cfg = {}){
 const DISP_EJ = {   // ángulos de la línea de ejemplo: SA 270, IA 370
   ini: 290, fin: 260, medio: 95 };
 const SC = [
-  {id:'bien',   nom:'Todo bien',                 disp:{}, vis:'ok'},
-  {id:'ini',    nom:'Hueco al inicio',           disp:{gaps:[[DISP_EJ.ini-10, DISP_EJ.ini+10]]}, vis:'ok'},
-  {id:'fin',    nom:'Hueco al final',            disp:{gaps:[[DISP_EJ.fin-10, DISP_EJ.fin+10]]}, vis:'ok'},
-  {id:'medio',  nom:'Hueco en medio',            disp:{gaps:[[DISP_EJ.medio-10, DISP_EJ.medio+10]]}, vis:'ok'},
-  {id:'bola',   nom:'Bola al final',             disp:{bolas:[[DISP_EJ.fin-12, DISP_EJ.fin+4]]}, vis:'ok'},
-  {id:'del',    nom:'Cordón delgado',            disp:{ancho:36}, vis:'ok'},
-  {id:'gru',    nom:'Cordón grueso',             disp:{ancho:78}, vis:'ok'},
-  {id:'desc',   nom:'Descentrado 0.3 mm a la derecha', disp:{dx:0.3}, vis:'ok'},
-  {id:'visgap', nom:'Dispensado bien · visión incompleta', disp:{}, vis:'gap'},
-  {id:'visthin',nom:'Dispensado bien · visión poco DELO',  disp:{}, vis:'thin'},
+  {id:'bien',   nom:'Todo bien', corto:'Todo bien',                 disp:{}, vis:'ok'},
+  {id:'ini',    nom:'Hueco al inicio', corto:'Hueco al inicio',           disp:{gaps:[[DISP_EJ.ini-10, DISP_EJ.ini+10]]}, vis:'ok'},
+  {id:'fin',    nom:'Hueco al final', corto:'Hueco al final',            disp:{gaps:[[DISP_EJ.fin-10, DISP_EJ.fin+10]]}, vis:'ok'},
+  {id:'medio',  nom:'Hueco en medio', corto:'Hueco en medio',            disp:{gaps:[[DISP_EJ.medio-10, DISP_EJ.medio+10]]}, vis:'ok'},
+  {id:'bola',   nom:'Bola al final', corto:'Bola al final',             disp:{bolas:[[DISP_EJ.fin-12, DISP_EJ.fin+4]]}, vis:'ok'},
+  {id:'del',    nom:'Cordón delgado', corto:'Delgado',            disp:{ancho:36}, vis:'ok'},
+  {id:'gru',    nom:'Cordón grueso', corto:'Grueso',             disp:{ancho:78}, vis:'ok'},
+  {id:'desc',   nom:'Descentrado 0.3 mm a la derecha', corto:'Desc. 0.3 mm →', disp:{dx:0.3}, vis:'ok'},
+  {id:'visgap', nom:'Dispensado bien · visión incompleta', corto:'Visión incompleta', disp:{}, vis:'gap'},
+  {id:'visthin',nom:'Dispensado bien · visión poco DELO', corto:'Visión poco DELO',  disp:{}, vis:'thin'},
 ];
 
 /* ---------- evaluación del dispensado ---------- */
@@ -86,51 +86,56 @@ function renderVisCanvas(variant){
 }
 
 /* ---------- veredicto y tarjetas ---------- */
-function thumb(canvas, label){ const w = 150, k = w/canvas.width; const t = document.createElement('canvas'); t.width = w; t.height = Math.round(canvas.height*k);
-  t.getContext('2d').drawImage(canvas, 0, 0, t.width, t.height); t.className = 'arr-th'; const d = document.createElement('div'); d.className='arr-thw'; d.innerHTML = `<small>${esc(label)}</small>`; d.prepend(t); return d; }
+const ICO = {ok:'✓', bad:'✕'};
+function thumb(canvas, label){ const w = 240, k = w/canvas.width; const t = document.createElement('canvas'); t.width = w; t.height = Math.round(canvas.height*k);
+  t.getContext('2d').drawImage(canvas, 0, 0, t.width, t.height);
+  const d = document.createElement('figure'); d.className = 'arr-fig'; d.append(t); const f = document.createElement('figcaption'); f.textContent = label; d.append(f); return d; }
 function pintar({d, v, titulo, imgs}){
-  const out = $('arrRes'); out.innerHTML = '';
+  const out = $('arrRes');
   const culpa = d && d.problemas.length ? 'disp' : (v && !v.pass ? 'vis' : null);
-  const banner = document.createElement('div'); banner.className = 'arr-bn ' + (culpa ? 'bad' : 'ok');
-  banner.innerHTML = culpa === 'disp' ? `<span>✗</span><div><b>NO ARRANCAR · falla el DISPENSADO</b><small>${d.problemas.length} falla${d.problemas.length>1?'s':''} · corrige primero el cordón</small></div>`
-    : culpa === 'vis' ? `<span>✗</span><div><b>NO ARRANCAR · falla la VISIÓN</b><small>El dispensado está bien: revisa la visión (Paso 2)</small></div>`
-    : `<span>✓</span><div><b>LISTO PARA ARRANCAR</b><small>Dispensado y visión pasan</small></div>`;
-  out.append(banner);
-  if(titulo){ const t = document.createElement('div'); t.className='arr-tit'; t.textContent = titulo; out.append(t); }
-  const row = document.createElement('div'); row.className = 'arr-throw'; imgs.forEach(([c,l]) => row.append(thumb(c,l))); out.append(row);
-  if(d){ const card = document.createElement('div'); card.className = 'arr-card ' + (d.problemas.length?'bad':'ok');
-    if(d.error) card.innerHTML = `<b>Dispensado</b><p>${esc(d.error)}</p>`;
-    else if(!d.problemas.length) card.innerHTML = `<b>Dispensado · ✓ bien</b><p>Cierra el círculo, ancho normal, centrado.</p>`;
-    else card.innerHTML = `<b>Dispensado · ✗ falla</b>` + d.problemas.map(p=>`<div class="arr-p">✗ ${esc(p.que)}</div>`).join('') +
-      (d.mover ? `<div class="arr-mv">${esc(d.mover)}</div>` : '') +
-      d.acciones.map(a=>`<div class="arr-act"><b>${esc(a.por)}</b></div>`).join('') +
-      `<details class="arr-det"><summary>Línea nueva (copiar en la máquina)</summary><code>${esc(d.nueva)}</code></details>`;
-    out.append(card); }
-  if(v){ const card = document.createElement('div'); card.className = 'arr-card ' + (v.pass?'ok':'bad');
-    card.innerHTML = v.pass ? `<b>Visión · ✓ pasa</b><p>Todas las medidas dentro de rango.</p>`
-      : `<b>Visión · ✗ falla</b>` + v.fallas.map(f=>`<div class="arr-p">✗ ${esc(f)}</div>`).join('') +
-        `<div class="arr-act"><b>Ajusta la visión (Paso 2):</b> con una foto buena usa <i>“Esta es buena: auto-ajustar”</i>.</div>`;
-    out.append(card); }
+  const cfg = culpa === 'disp' ? {c:'bad', t:'No arrancar', s:'Falla el dispensado · corrige primero'}
+    : culpa === 'vis' ? {c:'bad', t:'No arrancar', s:'Falla la visión · el dispensado está bien'}
+    : {c:'ok', t:'Listo para arrancar', s:'Dispensado y visión pasan'};
+  let h = `<div class="arr-bn ${cfg.c}"><span class="arr-ico">${ICO[cfg.c]}</span><div><b>${cfg.t}</b><small>${cfg.s}</small></div></div>`;
+  if(titulo) h += `<div class="arr-tit">${esc(titulo)}</div>`;
+  h += `<div class="arr-figs">${imgs.map(([c,l])=>'<div data-fig></div>').join('')}</div>`;
+  if(d){ if(d.error) h += `<div class="arr-card bad"><b>Dispensado</b><p>${esc(d.error)}</p></div>`;
+    else if(!d.problemas.length) h += `<div class="arr-card ok"><b>Dispensado</b><p>Cierra el círculo, ancho normal, centrado.</p></div>`;
+    else h += `<div class="arr-card bad"><b>Dispensado</b>` + (d.mover ? `<div class="arr-mv">${esc(d.mover)}</div>` : '') +
+      d.problemas.map(p=>`<div class="arr-p">${esc(p.que)}</div>`).join('') +
+      d.acciones.map(a=>`<div class="arr-act">${esc(a.por)}</div>`).join('') +
+      `<details class="arr-det"><summary>Línea nueva para copiar</summary><code>${esc(d.nueva)}</code></details></div>`; }
+  if(v){ h += v.pass ? `<div class="arr-card ok"><b>Visión</b><p>Todas las medidas dentro de rango.</p></div>`
+      : `<div class="arr-card bad"><b>Visión</b>` + v.fallas.map(f=>`<div class="arr-p">${esc(f)}</div>`).join('') +
+        `<div class="arr-act">Ajusta en Paso 2 con <i>“Esta es buena”</i> y una foto buena.</div></div>`; }
+  out.innerHTML = h;
+  const figs = out.querySelectorAll('[data-fig]');
+  imgs.forEach(([c,l], i) => { figs[i].replaceWith(thumb(c,l)); });
+  out.classList.remove('in'); void out.offsetWidth; out.classList.add('in');
 }
 
 /* ---------- montaje ---------- */
 export function montarArranque(root){
   root.innerHTML = `
-  <div class="arr-head"><div><span class="paso">Atender la falla</span><h2>¿Puedo arrancar?</h2>
-    <p>Sube la foto del dispensado y, si tienes, la de la visión. Te digo <b>cuál</b> falla y <b>qué mover</b>.</p></div></div>
+  <div class="arr-title"><h2>¿Puedo arrancar?</h2><p>Sube la foto del dispensado. Te digo qué falla y qué mover.</p></div>
   <div class="arr-up">
-    <label class="arr-btn up">📷 Foto del dispensado<input id="arrFD" type="file" accept="image/*" hidden></label>
-    <label class="arr-btn up ghost">📷 Foto de la visión<input id="arrFV" type="file" accept="image/*" hidden></label>
+    <label class="arr-btn">Subir foto del dispensado<input id="arrFD" type="file" accept="image/*" hidden></label>
+    <label class="arr-btn sec">+ Visión<input id="arrFV" type="file" accept="image/*" hidden></label>
   </div>
-  <div id="arrRes" class="arr-res"><div class="arr-ph">Sube una foto o toca un ejemplo para ver qué pasa.</div></div>
-  <div class="arr-ej-h">Ejemplos · malos y buenos (sin tu foto)</div>
-  <div class="arr-ej" id="arrEj">${SC.map(s=>`<button data-sc="${s.id}">${esc(s.nom)}</button>`).join('')}</div>`;
+  <div id="arrRes" class="arr-res"><div class="arr-empty">Sube una foto o toca un ejemplo.</div></div>
+  <div class="arr-grp">Ejemplos sin tu foto</div>
+  <div class="arr-chips">
+    <span class="arr-cl">Dispensado</span>
+    ${SC.filter(s=>!s.id.startsWith('vis')).map(s=>`<button data-sc="${s.id}">${esc(s.corto)}</button>`).join('')}
+    <span class="arr-cl">Visión</span>
+    ${SC.filter(s=>s.id.startsWith('vis')).map(s=>`<button data-sc="${s.id}">${esc(s.corto)}</button>`).join('')}
+  </div>`;
 
   let lastDisp = null, lastVis = null;
   async function runSc(s){
     const dc = renderDisp(s.disp), d = evalDisp(dc);
     const vc = renderVisCanvas(s.vis), v = await evalVis(vc, 4);   // 4 = escala de perímetro de las imágenes de ejemplo (igual que el laboratorio)
-    pintar({d, v, titulo: 'Ejemplo: ' + s.nom, imgs:[[dc,'Dispensado'],[vc,'Visión']]});
+    pintar({d, v, titulo: s.nom, imgs:[[dc,'Dispensado'],[vc,'Visión']]});
   }
   root.querySelectorAll('[data-sc]').forEach(b => b.onclick = () => runSc(SC.find(x=>x.id===b.dataset.sc)));
 
@@ -138,9 +143,9 @@ export function montarArranque(root){
   $('arrFD').onchange = async e => { const f = e.target.files[0]; e.target.value=''; if(!f) return;
     const img = await cargar(f); const d = evalDisp(img); lastDisp = d;
     const canvas = document.createElement('canvas'); canvas.width = img.w; canvas.height = img.h; canvas.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(img.data), img.w, img.h), 0, 0);
-    pintar({d, v: lastVis, titulo: 'Tu foto del dispensado', imgs:[[canvas,'Dispensado']]}); };
+    pintar({d, v: lastVis, titulo: 'Tu foto', imgs:[[canvas,'Dispensado']]}); };
   $('arrFV').onchange = async e => { const f = e.target.files[0]; e.target.value=''; if(!f) return;
     const im = await fileImg(f), v = await evalVis(im); lastVis = v;
     const canvas = document.createElement('canvas'); canvas.width = v.lum.w; canvas.height = v.lum.h; canvas.getContext('2d').drawImage(im,0,0,v.lum.w,v.lum.h);
-    pintar({d: lastDisp, v, titulo: 'Tu foto de la visión', imgs:[[canvas,'Visión']]}); };
+    pintar({d: lastDisp, v, titulo: 'Tu foto de visión', imgs:[[canvas,'Visión']]}); };
 }
