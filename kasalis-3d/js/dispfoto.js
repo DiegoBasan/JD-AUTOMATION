@@ -156,3 +156,53 @@ export function superponer(canvas, img, res){
   for(const b of res.bolas){ const t=b.ang*Math.PI/180; g.beginPath(); g.arc(cx + r*Math.cos(t), cy - r*Math.sin(t), res.w/60, 0, Math.PI*2); g.fill(); }
   for(const hh of res.huecos){ const t=hh.ang*Math.PI/180; g.beginPath(); g.arc(cx + r*Math.cos(t), cy - r*Math.sin(t), res.w/50, 0, Math.PI*2); g.stroke(); }
 }
+
+/* Análisis con referencia FIJA (la cámara no se mueve): centro y radio salen de una foto buena,
+   no del centroide del cordón (que se corre cuando el cordón está abierto o descentrado).
+   opts: {ref:{cx,cy,r,ancho} (px), XR (mm)}.
+   Un ángulo está cubierto si hay cordón dentro de la franja radial [r - mitad, r + mitad] alrededor de la referencia. */
+export function analizarRef(img, opts = {}){
+  const {w, h} = img;
+  const ref = opts.ref; if(!ref) return {error:'Falta la foto buena de referencia.'};
+  const L = gris(img.data, w*h);
+  const th = otsu(L);
+  const M0 = new Uint8Array(w*h); for(let i=0;i<w*h;i++) M0[i] = L[i] > th ? 1 : 0;
+  const {mask, n} = mayorComponente(M0, w, h);
+  if(!n) return {error:'No encontré el cordón en la foto.'};
+
+  const mitad = Math.max(4, ref.ancho * 0.75);          // franja fina (ancho del cordón)
+  const busca = Math.max(mitad, ref.r * 0.35);          // franja de búsqueda: el cordón puede correrse ~0.8 mm
+  const pts = (a, r0, r1) => { const out = []; const t = a*Math.PI/180, ca = Math.cos(t), sa = Math.sin(t);
+    for(let r=r0; r<=r1; r+=0.5){ const x = Math.round(ref.cx + r*ca), y = Math.round(ref.cy - r*sa);
+      if(x<0||y<0||x>=w||y>=h) continue; if(mask[y*w+x]) out.push(r); } return out; };
+
+  const cub = [], wid = [];
+  for(let a=0;a<360;a++){
+    const hits = pts(a, ref.r - busca, ref.r + busca);
+    cub.push(hits.length >= 2);                          // umbral bajo: 2 muestras (≈1 px) bastan
+    const todo = pts(a, ref.r - 2*mitad, ref.r + 2*mitad);
+    wid.push(todo.length ? Math.max(...todo) - Math.min(...todo) : 0);
+  }
+  const huecos = [], bolas = [];
+  // huecos: tramos descubiertos ≥ 8°
+  let rs = null;
+  for(let a=0;a<=360;a++){ const c = cub[a%360];
+    if(!c && rs===null) rs = a;
+    if(c && rs!==null){ if(a-rs >= 8) huecos.push({ang: norm((rs+a)/2), grados: a-rs}); rs = null; } }
+  // ancho medio de los tramos cubiertos
+  const anchos = wid.filter((v,i)=>cub[i] && v > 0);
+  const anchoMed = mediana(anchos);
+  // bolas: ancho > 1.45× la referencia, tramo ≥ 5°
+  let bs = null;
+  for(let a=0;a<=360;a++){ const big = cub[a%360] && wid[a%360] > 1.45*ref.ancho;
+    if(big && bs===null) bs = a; if(!big && bs!==null){ if(a-bs >= 5) bolas.push({ang: norm((bs+a)/2), grados: a-bs}); bs = null; } }
+  // grueso / delgado contra el ancho de la foto buena
+  const ratio = anchos.length ? anchoMed / ref.ancho : null;
+  const grosor = ratio === null ? 'normal' : ratio > 1.25 ? 'grueso' : ratio < 0.8 ? 'delgado' : 'normal';
+  // descentrado: mismo ajuste de círculo que analizar(), con el centro de referencia fijo.
+  // Con el anillo casi cerrado (≥ 300°) es confiable; con cordón abierto solo es orientativo.
+  const cubiertos = cub.filter(Boolean).length;
+  const f = analizar(img, {XR: opts.XR, buena: {centro: {cx: ref.cx, cy: ref.cy}, anchoMed: ref.ancho}});
+  const desc = f.error ? null : f.desc, descFiable = cubiertos >= 300;
+  return {error:null, w, h, umbral: th, cubiertos, huecos, bolas, grosor, ratio, anchoMed, desc, descFiable, cub, mascara: mask};
+}
