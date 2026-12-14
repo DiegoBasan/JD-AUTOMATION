@@ -103,9 +103,6 @@ details.fold .rows{border:0;border-top:1px solid var(--line);border-radius:0 0 2
   .act{min-height:170px}
 }
 @media (max-width:380px){ .big2{grid-template-columns:1fr} }
-/* iconos: claro por default; en modo oscuro se invierte el fondo (tile claro ↔ oscuro) */
-:root[data-theme="dark"] .ag img.ico{filter:invert(1) hue-rotate(180deg)}
-@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .ag img.ico{filter:invert(1) hue-rotate(180deg)} }
 .ag{grid-template-columns:repeat(5,minmax(0,1fr));gap:14px 4px}
 .ag a img.ico{width:56px;height:56px;border-radius:15px}
 .ag a span{font-size:11.5px;max-width:74px}
@@ -211,24 +208,29 @@ $('procs').innerHTML = PROCS.map(p=>`<a class="row" href="${p.href}" style="--c:
 
 /* ---------- 3. herramientas ---------- */
 const PRINCIPALES = [
-  ['https://fotos-puente-diego.netlify.app/fotos/','Fotos Puente','fotos-puente/icon-192.png'],
-  ['kasalis-3d/vis.html','Laboratorio VIS','assets/icons/fallas.svg'],
-  ['kasalis-3d/','Kasalis 3D','assets/icons/kasalis3d.svg'],
-  ['datamatrix/','Escáner DataMatrix','datamatrix/icons/icon.svg',1],
-  ['Tutorial%20Active%20Alignment%20(1).html','Tutorial Active Alignment','assets/icons/aa.svg'],
+  ['https://fotos-puente-diego.netlify.app/fotos/','Fotos Puente','fotos-puente/icon-192'],
+  ['kasalis-3d/vis.html','Laboratorio VIS','assets/icons/fallas'],
+  ['kasalis-3d/','Kasalis 3D','assets/icons/kasalis3d'],
+  ['datamatrix/','Escáner DataMatrix','datamatrix/icons/icon',1],
+  ['Tutorial%20Active%20Alignment%20(1).html','Tutorial Active Alignment','assets/icons/aa'],
 ];
 const OTRAS = [
-  ['simulador-lineas/','Simulador de líneas','assets/icons/simulador.svg'],
+  ['simulador-lineas/','Simulador de líneas','assets/icons/simulador'],
 ];
 const OBSOLETAS = [
-  ['agenda/','Agenda','agenda/icons/icon-192.png'],
-  ['buscador-kasalis/','Fallas Kasalis (anterior)','buscador-kasalis/icons/icon-192.png'],
-  ['fallas-linea/','Fallas de línea (anterior)','fallas-linea/icons/icon-192.png'],
+  ['agenda/','Agenda','agenda/icons/icon-192'],
+  ['buscador-kasalis/','Fallas Kasalis (anterior)','buscador-kasalis/icons/icon-192'],
+  ['fallas-linea/','Fallas de línea (anterior)','fallas-linea/icons/icon-192'],
 ];
-const celda = ([h,t,i,n]) => `<a href="${h}"${n?' class="nuevo"':''}><img src="${i}" alt="" class="ico"><span>${t}</span></a>`;
+/* icono claro u oscuro según el tema (la versión oscura tiene tile gris y glifo claro) */
+const esOscuro = () => document.documentElement.dataset.theme === 'dark' || (!document.documentElement.dataset.theme && matchMedia('(prefers-color-scheme: dark)').matches);
+function ponerIconos(){ document.querySelectorAll('img.ico').forEach(im => { im.src = esOscuro() ? im.dataset.oscuro : im.dataset.claro; }); }
+const celda = ([h,t,base,n]) => `<a href="${h}"${n?' class="nuevo"':''}><img class="ico" alt="" data-claro="${base}-claro.${base.includes('icon-192')?'png':'svg'}" data-oscuro="${base}-oscuro.${base.includes('icon-192')?'png':'svg'}"><span>${t}</span></a>`;
 $('apps').innerHTML = PRINCIPALES.map(celda).join('');
 $('otras').innerHTML = OTRAS.map(celda).join('');
 $('obsol').innerHTML = OBSOLETAS.map(celda).join('');
+ponerIconos();
+addEventListener('jdtheme', ponerIconos);
 
 /* ---------- plegables ---------- */
 const DOCS = [

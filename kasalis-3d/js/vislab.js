@@ -9,15 +9,16 @@ const FILE_LINE = 'VIS LD=00,LL=100.0,EXP=80,RL=10,RT=1,RR=90,RB=99,SM=1,ST=50,S
 const KEY = 'jd_vislab';
 let saved = {}; try{ saved = JSON.parse(localStorage.getItem(KEY)||'{}'); }catch(e){}
 let base = saved.base || FILE_LINE;
-const fromLine = l => { const o = parseVIS(l), V = {}; VIS_KEYS.forEach(k=>V[k] = o[k] ?? VIS_DEFAULTS[k] ?? 0); return V; };
-let V = {...fromLine(base), GAIN:1, ...(saved.V||{})};
+const EXP_REF = 80;
+const fromLine = l => { const o = parseVIS(l), V = {}; VIS_KEYS.forEach(k=>V[k] = o[k] ?? VIS_DEFAULTS[k] ?? 0); V.EXP = o.EXP ?? EXP_REF; return V; };
+let V = {...fromLine(base), BLUR:0, ...(saved.V||{})};
 const save = () => { try{ localStorage.setItem(KEY, JSON.stringify({V, base})); }catch(e){} };
 
 const CTRLS = [
   ['ST','Umbral ST (−1 = auto)',-1,100,1],['SH','Histograma SH (si ST = −1)',0,100,1],
   ['RL','ROI izquierda RL %',0,100,1],['RR','ROI derecha RR %',0,100,1],['RT','ROI arriba RT %',0,100,1],['RB','ROI abajo RB %',0,100,1],
   ['AMN','Área mín. AMN %',0,100,.5],['AMX','Área máx. AMX %',0,100,.5],['BMN','Caja mín. BMN %',0,100,.5],['BMX','Caja máx. BMX %',0,100,.5],
-  ['PMN','Perímetro mín. PMN px',0,30000,50],['PMX','Perímetro máx. PMX px',0,30000,50],['GAIN','Ganancia virtual (aprox. EXP)',.3,3,.05],
+  ['PMN','Perímetro mín. PMN px',0,30000,50],['PMX','Perímetro máx. PMX px',0,30000,50],['EXP','Exposición EXP ms (la de tu línea; 80 = foto de referencia)',5,300,1],['BLUR','Desenfoque px (lente fuera de foco; 0 = nítida)',0,8,.5],
 ];
 const imgs = []; let sel = 0;
 
@@ -45,9 +46,21 @@ document.querySelectorAll('[data-demo]').forEach(b=>b.onclick=()=>{
 });
 
 /* ---------- análisis ---------- */
+/* Exposición: la foto de referencia se tomó con EXP 80 ms; más tiempo = más claro (ganancia lineal, con tope). */
+/* Desenfoque: promedio en caja, dos pasadas en cada eje (aprox. gaussiana). Radio en píxeles de la imagen cargada. */
+function desenfocar(src, w, h, r){
+  let a = Float32Array.from(src), b = new Float32Array(src.length);
+  for(let pas=0; pas<2; pas++){
+    for(let y=0;y<h;y++){ const row=y*w; for(let x=0;x<w;x++){ let s=0,n=0; for(let d=-r; d<=r; d++){ const xx=x+d; if(xx>=0&&xx<w){ s+=a[row+xx]; n++; } } b[row+x]=s/n; } }
+    for(let y=0;y<h;y++){ for(let x=0;x<w;x++){ let s=0,n=0; for(let d=-r; d<=r; d++){ const yy=y+d; if(yy>=0&&yy<h){ s+=b[yy*w+x]; n++; } } a[y*w+x]=s/n; } }
+  }
+  return a;
+}
 function runOne(it){
   let L = it.lum.L;
-  if(V.GAIN !== 1){ L = new Float32Array(L.length); for(let i=0;i<L.length;i++) L[i] = Math.min(1, it.lum.L[i]*V.GAIN); }
+  const gain = (V.EXP ?? EXP_REF) / EXP_REF, r = Math.round(V.BLUR || 0);
+  if(r > 0) L = desenfocar(L, it.lum.w, it.lum.h, r);
+  if(gain !== 1){ const o = new Float32Array(L.length); for(let i=0;i<L.length;i++) o[i] = Math.min(1, L[i]*gain); L = o; }
   it.L = L; it.R = analyze(L, it.lum.w, it.lum.h, V, it.ps);
 }
 let tm;
@@ -90,7 +103,7 @@ function renderTable(){
 function renderParams(){
   const B = fromLine(base);
   document.querySelectorAll('#sm button').forEach(b=>b.setAttribute('aria-pressed', +b.dataset.sm===V.SM));
-  $('ctrls').innerHTML = CTRLS.map(([k,n,a,b,st])=>`<label class="${k!=='GAIN' && B[k]!==V[k]?'ch':''}"><span>${n}<input type="number" step="${st}" min="${a}" max="${b}" value="${V[k]}" data-k="${k}"></span><input type="range" min="${a}" max="${b}" step="${st}" value="${V[k]}" data-k="${k}"></label>`).join('');
+  $('ctrls').innerHTML = CTRLS.map(([k,n,a,b,st])=>`<label class="${B[k]!==V[k]?'ch':''}"><span>${n}<input type="number" step="${st}" min="${a}" max="${b}" value="${V[k]}" data-k="${k}"></span><input type="range" min="${a}" max="${b}" step="${st}" value="${V[k]}" data-k="${k}"></label>`).join('');
   renderOut();
 }
 function renderOut(){
@@ -122,7 +135,7 @@ $('suggest').onclick = () => {
 /* ---------- eventos ---------- */
 document.addEventListener('input', e=>{ const k = e.target.dataset.k; if(!k) return; const v = parseFloat(e.target.value); if(!isFinite(v)) return; V[k] = v;
   document.querySelectorAll(`[data-k="${k}"]`).forEach(x=>{ if(x!==e.target) x.value = v; }); save(); renderOut(); reanalyze(false);
-  const B = fromLine(base); e.target.closest('label')?.classList.toggle('ch', k!=='GAIN' && B[k]!==V[k]); });
+  const B = fromLine(base); e.target.closest('label')?.classList.toggle('ch', B[k]!==V[k]); });
 document.addEventListener('click', e=>{ const g = s=>e.target.closest(s); let x;
   if(x = g('[data-del]')){ e.stopPropagation(); imgs.splice(+x.dataset.del, 1); sel = Math.max(0, Math.min(sel, imgs.length-1)); renderAll(); return; }
   if(x = g('[data-sel]')){ sel = +x.dataset.sel; renderAll(); return; }
@@ -131,6 +144,6 @@ document.addEventListener('click', e=>{ const g = s=>e.target.closest(s); let x;
 });
 $('base').value = base;
 $('base').addEventListener('input', ()=>{ base = $('base').value; save(); renderParams(); });
-$('loadBase').onclick = () => { base = $('base').value.trim() || FILE_LINE; V = {...fromLine(base), GAIN:1}; save(); renderParams(); reanalyze(true); };
+$('loadBase').onclick = () => { base = $('base').value.trim() || FILE_LINE; V = {...fromLine(base), BLUR:0}; save(); renderParams(); reanalyze(true); };
 $('copy').onclick = async () => { const t = $('outLine').textContent; try{ await navigator.clipboard.writeText(t); $('copy').textContent = 'Copiada ✓'; }catch(e){ const r = document.createRange(); r.selectNodeContents($('outLine')); getSelection().removeAllRanges(); getSelection().addRange(r); $('copy').textContent = 'Selecciónala y copia'; } setTimeout(()=>$('copy').textContent = 'Copiar línea VIS', 1600); };
 renderParams(); renderAll();
