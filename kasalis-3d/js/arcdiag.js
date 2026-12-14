@@ -1,7 +1,6 @@
 /* Paso 1 · Dispensado (ARC). Eliges cómo salió el cordón con tarjetas visuales; la app dibuja tu cordón,
    calcula qué cambiar en la línea ARC y dibuja cómo quedaría después. Sin tener que saber ARC.
-   Ejes reales (foto de la cámara en el dispensado): arriba = −X, abajo = +X, izquierda = −Y, derecha = +Y.
-   Los ángulos de ARC son de la máquina (X=cos a, Y=sin a); en pantalla se giran para que −X quede arriba. */
+   Convención del dibujo (confirmar con una pieza): arriba = +Y, derecha = +X (foto de referencia de ejes). Ángulos: 0° = derecha, antihorario. */
 import {cargar, analizar, calibrar, superponer} from "./dispfoto.js";
 const $ = id => document.getElementById(id);
 const esc = s => String(s??'').replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -58,9 +57,9 @@ export function diagnostico(line, sint){
   if(sint.grueso)  add('Cordón grueso', `Bajo DR de ${N.DR}% a ${Math.max(1,N.DR-10)}%: sale menos DELO por cada grado.`, {DR: Math.max(1, N.DR-10)});
   if(sint.desc){
     const {dir, mm} = sint.desc;
-    const v = {arriba:[-mm,0], abajo:[mm,0], izq:[0,-mm], der:[0,mm]}[dir];   // desplazamiento del cordón en (X,Y) de la máquina (mm)
+    const v = {arriba:[0,mm], abajo:[0,-mm], izq:[-mm,0], der:[mm,0]}[dir];   // desplazamiento del cordón (mm)
     const nX = r3(o.X - v[0]), nY = r3(o.Y - v[1]);
-    const txt = {arriba:'arriba (−X)', abajo:'abajo (+X)', izq:'la izquierda (−Y)', der:'la derecha (+Y)'}[dir];
+    const txt = {arriba:'arriba (+Y)', abajo:'abajo (−Y)', izq:'la izquierda', der:'la derecha'}[dir];
     add('Cordón descentrado hacia ' + txt, `Muevo el inicio del arco en sentido contrario ${mm.toFixed(2)} mm: X ${o.X} → ${nX}, Y ${o.Y} → ${nY}.`, {X: nX, Y: nY});
   }
   const fin = escribir(N, ar.orden);
@@ -70,7 +69,7 @@ export function diagnostico(line, sint){
 
 /* ---------- dibujo del cordón (SVG 300×300) ---------- */
 const C = 150, RR = 108;
-function puntos(o, a, rx, ry, cx, cy){ const t = a*Math.PI/180; return [cx + ry*Math.sin(t), cy + rx*Math.cos(t)]; }
+function puntos(o, a, rx, ry, cx, cy){ const t = a*Math.PI/180; return [cx + rx*Math.cos(t), cy - ry*Math.sin(t)]; }
 export function cordonSVG(line, sint = {}, {titulo = '', mini = false} = {}){
   const ar = leer(line); if(!ar) return '<svg viewBox="0 0 300 300"></svg>';
   const o = defaults(ar.o); const k = RR / o.XR, rx = o.XR*k, ry = o.YR*k;
@@ -95,7 +94,7 @@ export function cordonSVG(line, sint = {}, {titulo = '', mini = false} = {}){
   const hueco = sint.hueco ? (() => { const c = angulo(o, sint.hueco.loc); const [x,y] = puntos(o,c,rx,ry,C,C); return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(ancho/2+8).toFixed(1)}" fill="none" stroke="#E5484D" stroke-width="2.5" stroke-dasharray="3 3"/>`; })() : '';
   return `<svg viewBox="0 0 300 300" role="img" aria-label="${esc(titulo)}">
     <circle cx="${C}" cy="${C}" r="${RR+1}" fill="var(--svgbg,transparent)"/>${ref}${guia}${dib}${bolas.join('')}${hueco}
-    ${mini?'':`<text x="${C}" y="16" text-anchor="middle" font-size="13" font-weight="700" fill="#8A8F98">−X</text><text x="${C}" y="296" text-anchor="middle" font-size="13" font-weight="700" fill="#8A8F98">+X</text><text x="6" y="${C+5}" font-size="13" font-weight="700" fill="#8A8F98">−Y</text><text x="294" y="${C+5}" text-anchor="end" font-size="13" font-weight="700" fill="#8A8F98">+Y</text>`}
+    ${mini?'':`<text x="${C}" y="16" text-anchor="middle" font-size="13" font-weight="700" fill="#8A8F98">+Y</text><text x="${C}" y="296" text-anchor="middle" font-size="13" font-weight="700" fill="#8A8F98">−Y</text><text x="6" y="${C+5}" font-size="13" font-weight="700" fill="#8A8F98">−X</text><text x="294" y="${C+5}" text-anchor="end" font-size="13" font-weight="700" fill="#8A8F98">+X</text>`}
   </svg>`;
 }
 
@@ -110,7 +109,7 @@ const TARJETAS = [
   {k:'desc',   t:'Descentrado',        s:'Está corrido hacia un lado'},
 ];
 const UBIC = {ini:'Al inicio', medio:'En medio', fin:'Al final'};
-const DIRS = {arriba:'↑ arriba (−X)', abajo:'↓ abajo (+X)', izq:'← izquierda (−Y)', der:'→ derecha (+Y)'};
+const DIRS = {arriba:'↑ arriba (+Y)', abajo:'↓ abajo (−Y)', izq:'← izquierda', der:'→ derecha'};
 
 export function montar(root, {onNext} = {}){
   let line = EJ, sel = {}, res = null;
@@ -229,7 +228,7 @@ export function montar(root, {onNext} = {}){
   $('arEditBtn').onclick = () => { $('arEdit').hidden = !$('arEdit').hidden; };
   $('arIn').addEventListener('input', () => { line = $('arIn').value; res = null; pintarTodo(); });
   let buena = null, fotoRes = null;
-  const locOf = (ang, o) => { ang = norm(ang + 90); const rel = norm(ang - o.SA), fin = norm(o.IA), dI = dist(rel, 0), dF = dist(rel, fin);
+  const locOf = (ang, o) => { const rel = norm(ang - o.SA), fin = norm(o.IA), dI = dist(rel, 0), dF = dist(rel, fin);
     if(dI < 60 && dI <= dF) return 'ini'; if(dF < 60 && dF < dI) return 'fin'; return 'medio'; };
   $('arBuena').onchange = async e => { const f = e.target.files[0]; if(!f) return; try{ const img = await cargar(f); const ar = leer(line);
     const rb = analizar(img, {XR: ar?.o.XR}); if(rb.error) throw new Error(rb.error); buena = calibrar(rb); $('arFotoOut').innerHTML = `<div class="ar-ok">✓ Foto buena guardada: el cordón mide ${rb.anchoMed} px de ancho típico.</div>`; }catch(err){ $('arFotoOut').innerHTML = `<div class="ar-err">${esc(err.message)}</div>`; } e.target.value=''; };
@@ -239,7 +238,7 @@ export function montar(root, {onNext} = {}){
       if(!R.huecos.length) out.push('✓ El cordón cierra el círculo'); else R.huecos.forEach(h=>out.push(`✗ No cierra: falta DELO ${locOf(h.ang,ar.o)==='ini'?'al inicio':locOf(h.ang,ar.o)==='fin'?'al final':'en medio'}`));
       R.bolas.forEach(b=>out.push(`✗ Bola ${locOf(b.ang,ar.o)==='ini'?'al inicio':locOf(b.ang,ar.o)==='fin'?'al final':'en medio'}`));
       if(R.grosor!=='normal') out.push(`✗ Cordón ${R.grosor}`); else if(R.ratio===null) out.push('· Grosor: sube una foto buena para compararlo');
-      if(R.desc.mm!==null && R.desc.mm > 0.05) out.push(`✗ Descentrado ${R.desc.mm.toFixed(2)} mm hacia ${Math.abs(R.desc.dx)>=Math.abs(R.desc.dy)?(R.desc.dx>0?'la derecha':'la izquierda'):(R.desc.dy>0?'arriba (−X)':'abajo (+X)')}`);
+      if(R.desc.mm!==null && R.desc.mm > 0.05) out.push(`✗ Descentrado ${R.desc.mm.toFixed(2)} mm hacia ${Math.abs(R.desc.dx)>=Math.abs(R.desc.dy)?(R.desc.dx>0?'la derecha':'la izquierda'):(R.desc.dy>0?'+Y':'−Y')}`);
       else if(R.desc.mm===null) out.push('· Descentrado: no sé la escala (falta XR)');
       $('arFotoOut').innerHTML = `<canvas id="arFotoCv" class="ar-cv"></canvas><div class="ar-list">${out.map(x=>`<div>${esc(x)}</div>`).join('')}</div><div class="ar-row"><button class="ar-btn small" id="arUseFoto">Usar esto para calcular</button></div><div class="ar-hint">Verde = cordón detectado · rojo = bola o hueco. Si no coincide con tu foto, cambia la orientación abajo.</div>`;
       const cv = $('arFotoCv'); superponer(cv, img, R); cv.style.width='100%';
