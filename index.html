@@ -103,17 +103,28 @@ details.fold .rows{border:0;border-top:1px solid var(--line);border-radius:0 0 2
   .act{min-height:170px}
 }
 @media (max-width:380px){ .big2{grid-template-columns:1fr} }
+/* iconos: claro por default; en modo oscuro se invierte el fondo (tile claro ↔ oscuro) */
+:root[data-theme="dark"] .ag img.ico{filter:invert(1) hue-rotate(180deg)}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .ag img.ico{filter:invert(1) hue-rotate(180deg)} }
+.ag{grid-template-columns:repeat(5,minmax(0,1fr));gap:14px 4px}
+.ag a img.ico{width:56px;height:56px;border-radius:15px}
+.ag a span{font-size:11.5px;max-width:74px}
+.ag.otras{margin-top:14px}
+.obs{margin:24px 0 0;border-radius:22px;background:var(--chip);border:1px solid var(--line);padding:4px 14px 14px}
+.obs summary{padding:12px 4px;font-weight:700;font-size:15px;cursor:pointer;list-style:none}
+.obs summary small{color:var(--ink2);font-weight:500;font-size:12.5px}
+.obs .ag{margin-top:6px}
 /* apps arriba, como pantalla de inicio */
 .apps{margin:6px 0 18px;padding:16px 12px 10px;border-radius:28px;background:var(--chip);border:1px solid var(--line);box-shadow:0 10px 30px rgba(20,30,60,.06)}
 .apps h2{margin:0 6px 12px;font-size:20px;letter-spacing:-.3px}
-.ag{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px 6px}
+.ag{display:grid;gap:14px 6px}
 .ag a{display:flex;flex-direction:column;align-items:center;gap:7px;text-decoration:none;color:inherit;text-align:center;-webkit-tap-highlight-color:transparent}
 .ag a img{width:64px;height:64px;border-radius:17px;box-shadow:0 6px 16px rgba(0,0,0,.14);transition:transform .15s}
 .ag a:active img{transform:scale(.92)}
 .ag a span{font-size:12.5px;font-weight:600;line-height:1.2;max-width:86px}
 .ag a.nuevo img{outline:3px solid #12A594;outline-offset:2px}
 .ag a.nuevo span::after{content:" ●";color:#12A594}
-@media (min-width:700px){ .ag{grid-template-columns:repeat(8,minmax(0,1fr))} .ag a img{width:72px;height:72px;border-radius:19px} }
+@media (min-width:700px){ .ag{grid-template-columns:repeat(5,minmax(0,1fr))} .ag a img.ico{width:72px;height:72px;border-radius:19px} .ag a span{font-size:13px;max-width:110px} }
 </style>
 </head>
 <body>
@@ -127,6 +138,7 @@ details.fold .rows{border:0;border-top:1px solid var(--line);border-radius:0 0 2
   <section class="apps" aria-label="Apps">
     <h2>Apps</h2>
     <div class="ag" id="apps"></div>
+    <div class="ag otras" id="otras"></div>
   </section>
 
   <label class="search"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="color:var(--ink3)"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
@@ -164,6 +176,7 @@ details.fold .rows{border:0;border-top:1px solid var(--line);border-radius:0 0 2
       </section>
     </div>
   </div>
+  <details class="obs"><summary>Obsoletas <small>(versiones anteriores, siguen funcionando)</small></summary><div class="ag" id="obsol"></div></details>
 </div>
 
 <script type="module">
@@ -197,20 +210,25 @@ $('procs').innerHTML = PROCS.map(p=>`<a class="row" href="${p.href}" style="--c:
   + `<a class="row" href="fallas-linea/#procesos"><span class="t"><b style="font-weight:600;color:var(--ink2)">Ver todos los procesos</b></span><span class="ch">›</span></a>`;
 
 /* ---------- 3. herramientas ---------- */
-const TOOLS = [
-  ['agenda/','Agenda','Calendario de pendientes por área, fases de cada pieza, prioridad y post-its','assets/icons/agenda.svg'],
-  ['kasalis-3d/','Kasalis 3D','Ciclo completo en 3D, cámaras y fallas por paso','assets/icons/kasalis3d.svg'],
-  ['kasalis-3d/vis.html','Laboratorio VIS','Sube fotos reales y prueba los parámetros de la VIS','assets/icons/fallas.svg'],
-  ['simulador-lineas/','Simulador de líneas','Flujo Moose · Scorpion · Gecko con horno y Kasalis','assets/icons/simulador.svg'],
-  ['Tutorial%20Active%20Alignment%20(1).html','Tutorial Active Alignment','Cómo miden la EOL y la Kasalis (SFR / MTF)','assets/icons/aa.svg'],
-];
-const APPS = [
+const PRINCIPALES = [
+  ['https://fotos-puente-diego.netlify.app/fotos/','Fotos Puente','fotos-puente/icon-192.png'],
+  ['kasalis-3d/vis.html','Laboratorio VIS','assets/icons/fallas.svg'],
+  ['kasalis-3d/','Kasalis 3D','assets/icons/kasalis3d.svg'],
   ['datamatrix/','Escáner DataMatrix','datamatrix/icons/icon.svg',1],
-  ['buscador-kasalis/','Fallas Kasalis','buscador-kasalis/icons/icon-192.png'],
-  ['fallas-linea/','Fallas de línea','fallas-linea/icons/icon-192.png'],
-  ...TOOLS.map(([h,t,,i])=>[h,t,i]),
+  ['Tutorial%20Active%20Alignment%20(1).html','Tutorial Active Alignment','assets/icons/aa.svg'],
 ];
-$('apps').innerHTML = APPS.map(([h,t,i,n])=>`<a href="${h}"${n?' class="nuevo"':''}><img src="${i}" alt=""><span>${t}</span></a>`).join('');
+const OTRAS = [
+  ['simulador-lineas/','Simulador de líneas','assets/icons/simulador.svg'],
+];
+const OBSOLETAS = [
+  ['agenda/','Agenda','agenda/icons/icon-192.png'],
+  ['buscador-kasalis/','Fallas Kasalis (anterior)','buscador-kasalis/icons/icon-192.png'],
+  ['fallas-linea/','Fallas de línea (anterior)','fallas-linea/icons/icon-192.png'],
+];
+const celda = ([h,t,i,n]) => `<a href="${h}"${n?' class="nuevo"':''}><img src="${i}" alt="" class="ico"><span>${t}</span></a>`;
+$('apps').innerHTML = PRINCIPALES.map(celda).join('');
+$('otras').innerHTML = OTRAS.map(celda).join('');
+$('obsol').innerHTML = OBSOLETAS.map(celda).join('');
 
 /* ---------- plegables ---------- */
 const DOCS = [
