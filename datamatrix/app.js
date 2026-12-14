@@ -26,6 +26,7 @@ function gris(img){ const d = img.data, g = new Uint8ClampedArray(img.width * im
 let stream = null, track = null, camaras = [], camIdx = -1, nativo = null;
 const estado = t => { $('est').textContent = t; };
 async function iniciar(deviceId){
+  if(!navigator.mediaDevices?.getUserMedia) return sinCamara();
   if(stream) stream.getTracks().forEach(t => t.stop());
   const video = deviceId ? { deviceId: { exact: deviceId } } : { facingMode: { ideal: 'environment' } };
   try{
@@ -34,6 +35,7 @@ async function iniciar(deviceId){
     try{ stream = await navigator.mediaDevices.getUserMedia({ audio: false, video }); }
     catch(e2){ return sinCamara(e2); }
   }
+  if(!abierto){ stream.getTracks().forEach(t => t.stop()); stream = null; return; }   // se cerró mientras pedía permiso
   v.srcObject = stream; await v.play().catch(() => {});
   track = stream.getVideoTracks()[0];
   const cap = track.getCapabilities ? track.getCapabilities() : {};
@@ -49,7 +51,7 @@ async function iniciar(deviceId){
   ajustarOverlay();
 }
 function sinCamara(e){
-  $('cam').insertAdjacentHTML('beforeend', `<div class="aviso"><div><b>No se pudo abrir la cámara</b>${esc(e && e.name === 'NotAllowedError' ? 'Da permiso de cámara a esta página en la configuración del navegador.' : 'Usa "Foto en alta" o "Imagen" para leer desde una foto.')}<br><button onclick="location.reload()">Intentar otra vez</button></div></div>`);
+  $('cam').insertAdjacentHTML('beforeend', `<div class="aviso"><div><b>No se pudo abrir la cámara</b>${esc(e && e.name === 'NotAllowedError' ? 'Da permiso de cámara a esta página en la configuración del navegador.' : 'Usa "Foto en alta" o "Imagen" para leer desde una foto.')}<br><button onclick="this.closest('.aviso').remove(); document.getElementById('abrir').click()">Intentar otra vez</button></div></div>`);
   estado('Sin cámara');
 }
 async function prepararNativo(){
@@ -79,10 +81,10 @@ function dibujar(pos, roi, escala = 1){   // polígono del código encontrado so
 }
 
 /* ---------- ciclo en vivo ---------- */
-let pausado = false, paso = 0, vueltas = 0, intentos = 0, ultimo = { t: '', at: 0 };
+let abierto = false, pausado = false, paso = 0, vueltas = 0, intentos = 0, ultimo = { t: '', at: 0 };
 const MAX_LADO = 1400;
 async function cuadro(){
-  if(!pausado && listo && !ocupado && v.readyState >= 2){
+  if(abierto && !pausado && listo && !ocupado && v.readyState >= 2){
     const mira = roiVideo();
     // 2 de cada 3 cuadros: solo la mira (más detalle); 1 de cada 3: toda la toma (por si el código quedó más grande que la mira)
     const roi = mira && (vueltas++ % 3 === 2) ? { ...mira, x: 0, y: 0, w: v.videoWidth, h: v.videoHeight } : mira;
@@ -103,7 +105,7 @@ async function cuadro(){
 }
 let nativoOcupado = false;
 setInterval(async () => {   // lector nativo (Android: muy bueno con DataMatrix)
-  if(!nativo || pausado || nativoOcupado || v.readyState < 2) return;
+  if(!abierto || !nativo || pausado || nativoOcupado || v.readyState < 2) return;
   nativoOcupado = true;
   try{ const r = await nativo.detect(v); if(r.length){ const c = r[0]; const roi = { x: 0, y: 0, k: roiVideo()?.k || 1, dx: roiVideo()?.dx || 0, dy: roiVideo()?.dy || 0 };
     encontrado({ text: c.rawValue, bytes: null, pos: c.cornerPoints, pasada: 'nativo', formato: 'DataMatrix' }, roi, 1, 0); } }catch{}
@@ -140,22 +142,22 @@ function gs1(t, id){
   return out;
 }
 const fechaGS1 = v => /^\d{6}$/.test(v) ? `${v.slice(4,6) === '00' ? '' : v.slice(4,6) + '/'}${v.slice(2,4)}/20${v.slice(0,2)}` : v;
-function mostrar(r, ms){
+function mostrar(r, ms, deHist){
   pausado = true;
   const t = r.text, campos = gs1(t, r.id);
   const visible = esc(t).replace(/\x1d/g, '<span class="gs" title="Separador GS">␝</span>');
   const el = hoja(`<div class="k" style="margin-top:0">Código leído</div><div class="txt">${visible || '<i>vacío</i>'}</div>
     ${campos ? `<div class="k">GS1</div><div class="campos">${campos.map(([ai, n, val]) => `<div><b>(${ai})</b><span>${esc(/^1[1-7]$/.test(ai) ? fechaGS1(val) : val)}<small>${esc(n)}</small></span></div>`).join('')}</div>` : ''}
     <div class="meta">${esc(r.formato || 'DataMatrix')}${r.version ? ' · ' + esc(r.version) : ''} · ${t.length} caracteres · método: ${esc(NOMBRE[r.pasada] || r.pasada)}${ms ? ` · ${ms} ms` : ''}</div>
-    <div class="bt"><button data-b="copiar">Copiar</button>${navigator.share ? '<button data-b="compartir">Compartir</button>' : ''}<button class="ok" data-b="otro">Escanear otro</button></div>`,
+    <div class="bt"><button data-b="copiar">Copiar</button>${navigator.share ? '<button data-b="compartir">Compartir</button>' : ''}<button class="ok" data-b="otro">${deHist ? 'Escanear' : 'Escanear otro'}</button></div>`,
     e => { const b = e.target.closest('[data-b]')?.dataset.b; if(!b) return;
       if(b === 'copiar') copiar(t.replace(/\x1d/g, '<GS>'));
       if(b === 'compartir') navigator.share({ text: t.replace(/\x1d/g, ' ') }).catch(() => {});
-      if(b === 'otro') cerrar(); });
+      if(b === 'otro'){ cerrar(); if(!abierto) abrirVentana(); } });
   const cerrar = () => { el.remove(); pausado = false; ultimo.at = Date.now(); estado('Apunta al código'); };
   el.addEventListener('click', e => { if(e.target === el) cerrar(); });
 }
-const NOMBRE = { normal: 'normal', global: 'contraste', ruido: 'quitar ruido', grande: 'ampliado', nativo: 'lector del teléfono' };
+const NOMBRE = { historial: 'historial', normal: 'normal', global: 'contraste', ruido: 'quitar ruido', grande: 'ampliado', nativo: 'lector del teléfono' };
 Object.assign(NOMBRE, Object.fromEntries(['450-1','600-2','800-2','900-2','1000-1','1000-2','1000-3','1300-3','1400-1','1400-2','1400-3','1200-2'].flatMap(k => [[`puntos-${k}`, 'micropercusión'], [`puntos-${k}c`, 'micropercusión clara']])));
 function hoja(html, onClick){ const el = document.createElement('div'); el.className = 'sh'; el.innerHTML = `<div class="pp">${html}</div>`; el.addEventListener('click', e => onClick && onClick(e, el)); document.body.appendChild(el); return el; }
 function toast(t){ const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 1600); }
@@ -164,18 +166,22 @@ async function copiar(t){ try{ await navigator.clipboard.writeText(t); toast('Co
 /* ---------- historial (solo en este teléfono) ---------- */
 const HK = 'jd_dm_hist';
 const hist = () => { try{ return JSON.parse(localStorage.getItem(HK) || '[]'); }catch{ return []; } };
-function guardar(t){ try{ const h = hist(); h.unshift({ t, f: new Date().toISOString() }); localStorage.setItem(HK, JSON.stringify(h.slice(0, 300))); }catch{} }
-$('hst').onclick = () => {
-  pausado = true; const h = hist();
-  const el = hoja(`<div class="k" style="margin-top:0">Historial (${h.length})</div><div class="hist">${h.map((x, i) => `<div class="h" data-i="${i}"><span>${esc(x.t.replace(/\x1d/g, '␝'))}</span><small>${new Date(x.f).toLocaleString('es-MX', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</small></div>`).join('') || '<div class="vacio">Todavía no has leído códigos.</div>'}</div>
-    <div class="bt">${h.length ? '<button data-b="csv">Exportar CSV</button><button data-b="borrar">Borrar todo</button>' : ''}<button class="ok" data-b="cerrar">Cerrar</button></div>`, (e, el) => {
-    const i = e.target.closest('[data-i]'); if(i){ copiar(h[+i.dataset.i].t.replace(/\x1d/g, '<GS>')); return; }
-    const b = e.target.closest('[data-b]')?.dataset.b;
-    if(b === 'csv'){ const s = 'Fecha,Codigo\r\n' + h.map(x => `"${x.f}","${x.t.replace(/\x1d/g, '<GS>').replace(/"/g, '""')}"`).join('\r\n'); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + s], { type: 'text/csv' })); a.download = `datamatrix-${new Date().toISOString().slice(0, 10)}.csv`; a.click(); }
-    if(b === 'borrar' && confirm('¿Borrar todo el historial de este teléfono?')){ localStorage.removeItem(HK); el.remove(); pausado = false; }
-    if(b === 'cerrar' || e.target === el){ el.remove(); pausado = false; }
-  });
-};
+function guardar(t){ try{ const h = hist(); h.unshift({ t, f: new Date().toISOString() }); localStorage.setItem(HK, JSON.stringify(h.slice(0, 300))); }catch{} pintarLista(); }
+function pintarLista(){
+  const h = hist();
+  $('lista').innerHTML = h.slice(0, 50).map((x, i) => `<div class="h" data-i="${i}"><span>${esc(x.t.replace(/\x1d/g, '␝'))}</span><small>${new Date(x.f).toLocaleString('es-MX', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</small></div>`).join('') || '<div class="vacio">Todavía no has leído códigos. Los que leas aparecen aquí (solo en este teléfono).</div>';
+  $('csv').hidden = $('borrar').hidden = !h.length;
+}
+$('lista').onclick = e => { const i = e.target.closest('[data-i]'); if(i){ const x = hist()[+i.dataset.i]; mostrar({ text: x.t, pasada: 'historial' }, 0, true); } };
+$('csv').onclick = () => { const h = hist(); const s = 'Fecha,Codigo\r\n' + h.map(x => `"${x.f}","${x.t.replace(/\x1d/g, '<GS>').replace(/"/g, '""')}"`).join('\r\n'); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + s], { type: 'text/csv' })); a.download = `datamatrix-${new Date().toISOString().slice(0, 10)}.csv`; a.click(); };
+$('borrar').onclick = () => { if(confirm('¿Borrar todo el historial de este teléfono?')){ localStorage.removeItem(HK); pintarLista(); } };
+
+/* ---------- ventana de la cámara ---------- */
+function abrirVentana(){ $('win').hidden = false; abierto = true; pausado = false; intentos = 0; ajustarOverlay(); iniciar(camaras[camIdx]?.deviceId); }
+function cerrarVentana(){ $('win').hidden = true; abierto = false; stream?.getTracks().forEach(t => t.stop()); stream = null; $('cam').querySelector('.aviso')?.remove(); }
+$('abrir').onclick = abrirVentana;
+$('cerrar').onclick = cerrarVentana;
+$('win').addEventListener('click', e => { if(e.target === $('win')) cerrarVentana(); });
 
 /* ---------- foto / imagen: todas las pasadas sobre la imagen completa y recortes ---------- */
 async function desdeArchivo(file){
@@ -203,7 +209,7 @@ $('inGal').onchange = e => { desdeArchivo(e.target.files[0]); e.target.value = '
 /* ---------- controles ---------- */
 $('luz').onclick = async () => { const on = !$('luz').classList.contains('on'); try{ await track.applyConstraints({ advanced: [{ torch: on }] }); $('luz').classList.toggle('on', on); }catch{ toast('Esta cámara no deja prender la linterna'); } };
 $('zoom').oninput = e => { const z = +e.target.value; $('zv').textContent = z.toFixed(1) + '×'; track?.applyConstraints({ advanced: [{ zoom: z }] }).catch(() => {}); };
-$('tam').onclick = e => { const b = e.target.closest('[data-m]'); if(!b) return; document.documentElement.style.setProperty('--m', b.dataset.m + 'vmin'); $('tam').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); try{ localStorage.setItem('jd_dm_m', b.dataset.m); }catch{} };
+$('tam').onclick = e => { const b = e.target.closest('[data-m]'); if(!b) return; $('mira').style.setProperty('--m', b.dataset.m + '%'); $('tam').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); try{ localStorage.setItem('jd_dm_m', b.dataset.m); }catch{} };
 $('cambiar').onclick = async () => {
   if(camaras.length < 2){ toast('Solo hay una cámara disponible'); return; }
   camIdx = (camIdx + 1) % camaras.length; await iniciar(camaras[camIdx].deviceId);
@@ -215,8 +221,8 @@ v.addEventListener('click', e => {   // tocar para enfocar (si la cámara lo per
   track.applyConstraints({ advanced: [{ focusMode: cap.focusMode.includes('single-shot') ? 'single-shot' : 'continuous', pointsOfInterest: [{ x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height }] }] }).catch(() => {});
 });
 try{ const m = localStorage.getItem('jd_dm_m'); if(m) $('tam').querySelector(`[data-m="${m}"]`)?.click(); }catch{}
-document.addEventListener('visibilitychange', () => { if(document.hidden){ stream?.getTracks().forEach(t => t.stop()); stream = null; } else if(!stream) iniciar(camaras[camIdx]?.deviceId); });
+document.addEventListener('visibilitychange', () => { if(document.hidden){ stream?.getTracks().forEach(t => t.stop()); stream = null; } else if(abierto && !stream) iniciar(camaras[camIdx]?.deviceId); });
 
-if(!navigator.mediaDevices?.getUserMedia) sinCamara();
-else { prepararNativo(); iniciar(); }
+prepararNativo();
+pintarLista();
 requestAnimationFrame(cuadro);
