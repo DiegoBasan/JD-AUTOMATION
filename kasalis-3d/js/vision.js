@@ -6,7 +6,7 @@
 
 /* ======================= 1. Cámara de dispensado + VIS ======================= */
 import {analyze, drawResult} from './visalgo.js';
-export const VIS_DEFAULTS = {LD:0, LL:100, EXP:80, SM:1, ST:50, SH:5, RL:10, RT:1, RR:90, RB:99, AMN:10, AMX:25, BMN:60, BMX:80, PMN:3000, PMX:8000};
+export const VIS_DEFAULTS = {LD:0, LL:100, EXP:80, SM:1, ST:50, SH:5, RL:10, RT:1, RR:90, RB:99, AMN:10, AMX:25, BMN:60, BMX:80, PMN:3000, PMX:8000, CSA:0, CMN:50, CMX:100, CSO:50, CUT:3, COT:3};
 const W = 320, H = 256, PSCALE = 4;   // trabajo a 320×256; perímetro escalado a una cámara de 1280×1024
 let rnd = mulberry(7);
 function mulberry(a){ return ()=>{ a|=0; a=a+0x6D2B79F5|0; let t=Math.imul(a^a>>>15,1|a); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }

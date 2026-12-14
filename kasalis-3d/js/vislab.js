@@ -18,7 +18,7 @@ const CTRLS = [
   ['ST','Umbral ST (−1 = auto)',-1,100,1],['SH','Histograma SH (si ST = −1)',0,100,1],
   ['RL','ROI izquierda RL %',0,100,1],['RR','ROI derecha RR %',0,100,1],['RT','ROI arriba RT %',0,100,1],['RB','ROI abajo RB %',0,100,1],
   ['AMN','Área mín. AMN %',0,100,.5],['AMX','Área máx. AMX %',0,100,.5],['BMN','Caja mín. BMN %',0,100,.5],['BMX','Caja máx. BMX %',0,100,.5],
-  ['PMN','Perímetro mín. PMN px',0,30000,50],['PMX','Perímetro máx. PMX px',0,30000,50],['EXP','Exposición EXP ms (la de tu línea; 80 = foto de referencia)',5,300,1],['BLUR','Desenfoque px (lente fuera de foco; 0 = nítida)',0,8,.5],
+  ['PMN','Perímetro mín. PMN px',0,30000,50],['PMX','Perímetro máx. PMX px',0,30000,50],['CSA','Sección transversal CSA (1 = activa)',0,1,1],['CMN','Ancho mín. CMN px (delgado)',0,500,1],['CMX','Ancho máx. CMX px (grueso)',0,500,1],['CUT','Medidas delgadas seguidas para fallar CUT',1,50,1],['COT','Medidas gruesas seguidas para fallar COT',1,50,1],['EXP','Exposición EXP ms (la de tu línea; 80 = foto de referencia)',5,300,1],['BLUR','Desenfoque px (lente fuera de foco; 0 = nítida)',0,8,.5],
 ];
 const imgs = []; let sel = 0;
 
@@ -82,7 +82,7 @@ function renderViewer(){
   for(let i=0;i<w*h;i++){ const v = it.L[i]*255; im.data[i*4] = im.data[i*4+1] = im.data[i*4+2] = v; im.data[i*4+3] = 255; }
   g.putImageData(im, 0, 0);
   drawResult($('cDet'), it.L, R, {box:true});
-  const why = R.best ? R.checks.filter(c=>!c.ok).map(c=>`${c.n} ${fmtV(c)} fuera de ${c.a}–${c.b}${c.u==='%'?' %':''}`).join(' · ') : 'No se detectó material';
+  const why = R.best ? R.checks.filter(c=>!c.ok).map(c=>c.why || `${c.n} ${fmtV(c)} fuera de ${c.a}–${c.b}${c.u==='%'?' %':''}`).join(' · ') : 'No se detectó material';
   $('verdict').innerHTML = `<span style="color:${R.pass?'var(--ok)':'var(--bad)'}">${R.pass?'PASS':'FAIL'}</span><small>${R.pass?'Dentro de todos los rangos':esc(why)}</small>`;
   $('meter').innerHTML = R.checks.map(c=>{ const mx = c.u==='%' ? 100 : Math.max(c.b*1.5, c.v*1.2, 1000), p = v=>Math.max(0, Math.min(100, v/mx*100));
     return `<div><small>${c.n} (${c.a}–${c.b}${c.u==='%'?' %':''})</small><b class="${c.ok?'ok':'bad'}">${fmtV(c)}</b><div class="bar"><i style="left:${p(c.a)}%;right:${100-p(c.b)}%"></i><u style="left:${p(c.v)}%"></u></div></div>`; }).join('');

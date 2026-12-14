@@ -9,7 +9,7 @@
    El "material" es la región conectada más grande (análisis de componentes conectados); las demás regiones
    detectadas se muestran en rojo pero no se miden. Material en verde = PASS, en rojo = FAIL. */
 
-export const VIS_KEYS = ['SM','ST','SH','RL','RT','RR','RB','AMN','AMX','BMN','BMX','PMN','PMX'];
+export const VIS_KEYS = ['SM','ST','SH','RL','RT','RR','RB','AMN','AMX','BMN','BMX','PMN','PMX','CSA','CMN','CMX','CSO','CUT','COT'];
 
 /* L: Float32Array 0..1 (w×h). ps: factor para llevar el perímetro a píxeles de la imagen original. */
 export function analyze(L, w, h, V, ps=1){
@@ -43,7 +43,29 @@ export function analyze(L, w, h, V, ps=1){
   const areaPct = bestN/(w*h)*100, boxPct = bx1<0 ? 0 : (bx1-bx0+1)*(by1-by0+1)/(w*h)*100, perim = Math.round(per*ps);
   const checks = [['Área', areaPct, V.AMN, V.AMX, '%'], ['Caja', boxPct, V.BMN, V.BMX, '%'], ['Perímetro', perim, V.PMN, V.PMX, 'px']]
     .map(([n,v,a,b,u])=>({n, v, a, b, u, ok: v>=a && v<=b}));
-  return {lab, best, areaPct, boxPct, perim, th, regions:nl, checks, pass: !!best && checks.every(c=>c.ok), roi:[x0,y0,x1,y1],
+  // Sección transversal (CSA=1): ancho del cordón cada grado alrededor de su centro.
+  // Falla si CUT medidas seguidas quedan por debajo de CMN (delgado) o COT por encima de CMX (grueso).
+  let ancho = null;
+  if(V.CSA === 1 && best){
+    const cx = sx/bestN, cy = sy/bestN; ancho = new Array(360).fill(null);
+    for(let a=0;a<360;a++){ const t=a*Math.PI/180, ct=Math.cos(t), st=Math.sin(t); let f=-1, l=-1;
+      for(let rr=0; rr<Math.max(w,h); rr+=0.5){ const xx=Math.round(cx+rr*ct), yy=Math.round(cy-rr*st);
+        if(xx<0||yy<0||xx>=w||yy>=h) break; if(lab[yy*w+xx]===best){ if(f<0) f=rr; l=rr; } }
+      if(f>=0) ancho[a] = (l-f)*ps; }
+    let cuenta = {fino:0, grueso:0}, maxFino = 0, maxGrueso = 0, malos = {fino:0, grueso:0};
+    const vals = ancho.filter(v=>v!==null).map(v=>v);
+    for(const v of ancho){
+      if(v===null){ cuenta.fino=0; cuenta.grueso=0; continue; }
+      if(v < V.CMN){ cuenta.fino++; cuenta.grueso=0; maxFino=Math.max(maxFino,cuenta.fino); }
+      else if(v > V.CMX){ cuenta.grueso++; cuenta.fino=0; maxGrueso=Math.max(maxGrueso,cuenta.grueso); }
+      else { cuenta.fino=0; cuenta.grueso=0; }
+    }
+    const anchoMed = vals.length ? vals.slice().sort((a,b)=>a-b)[vals.length>>1] : 0;
+    const okFino = maxFino < V.CUT, okGrueso = maxGrueso < V.COT;
+    checks.push({n:'Ancho (sección)', v: Math.round(anchoMed), a: V.CMN, b: V.CMX, u:'px', ok: okFino && okGrueso,
+      why: !okFino ? `Delgado: ${maxFino} medidas seguidas bajo CMN (límite ${V.CUT})` : !okGrueso ? `Grueso: ${maxGrueso} medidas seguidas sobre CMX (límite ${V.COT})` : null});
+  }
+  return {lab, best, areaPct, boxPct, perim, th, regions:nl, checks, ancho, pass: !!best && checks.every(c=>c.ok), roi:[x0,y0,x1,y1],
     box: bx1<0 ? null : [bx0,by0,bx1,by1], center: bestN ? [sx/bestN, sy/bestN] : null, w, h};
 }
 
