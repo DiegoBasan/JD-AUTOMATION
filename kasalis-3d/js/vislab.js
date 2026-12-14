@@ -103,7 +103,11 @@ function renderTable(){
 function renderParams(){
   const B = fromLine(base);
   document.querySelectorAll('#sm button').forEach(b=>b.setAttribute('aria-pressed', +b.dataset.sm===V.SM));
-  $('ctrls').innerHTML = CTRLS.map(([k,n,a,b,st])=>`<label class="${B[k]!==V[k]?'ch':''}"><span>${n}<input type="number" step="${st}" min="${a}" max="${b}" value="${V[k]}" data-k="${k}"></span><input type="range" min="${a}" max="${b}" step="${st}" value="${V[k]}" data-k="${k}"></label>`).join('');
+  const row = ([k,n,a,b,st]) => `<label class="${B[k]!==V[k]?'ch':''}"><span>${n}<input type="number" step="${st}" min="${a}" max="${b}" value="${V[k]}" data-k="${k}"></span><input type="range" min="${a}" max="${b}" step="${st}" value="${V[k]}" data-k="${k}"></label>`;
+  const ROI = ['RL','RR','RT','RB'], lente = CTRLS.filter(c=>c[0]==='BLUR'), main = CTRLS.filter(c=>c[0]!=='BLUR' && !ROI.includes(c[0])), roi = CTRLS.filter(c=>ROI.includes(c[0]));
+  $('ctrls').innerHTML = main.map(row).join('') +
+    `<fieldset class="grpL"><legend>Lente (enfoque)</legend>${lente.map(row).join('')}</fieldset>` +
+    `<details class="grpR"><summary>Región de análisis ROI · casi no se mueve</summary>${roi.map(row).join('')}</details>`;
   renderOut();
 }
 function renderOut(){
@@ -149,31 +153,49 @@ $('copy').onclick = async () => { const t = $('outLine').textContent; try{ await
 renderParams(); renderAll();
 
 /* ---------- auto-ajuste para UNA foto buena ---------- */
-/* Elige el umbral ST donde el área del cordón es más estable (no cambia al moverlo ±3) y pone
-   área, caja, perímetro y ancho alrededor de lo que mide esa foto (±20 %). Así esa foto pasa con margen. */
+/* 1) Umbral ST: donde el área es más estable (no cambia al moverlo ±3).
+   2) Exposición EXP y desenfoque BLUR: la combinación que menos cambia el área y la caja frente a los valores de referencia (80 ms, nítida).
+   3) Rangos de área, caja, perímetro y ancho alrededor de lo que mide la foto con esos valores (±20 %). */
 const redondea = (v, paso) => Math.round(v/paso)*paso;
+const EXPS = [60,70,80,90,100,110,120,130,140], BLURS = [0,1,2,3,4];
 $('esBuena').onclick = () => {
   const it = imgs[sel];
   if(!it){ $('esNota').innerHTML = 'Sube o elige una imagen primero.'; return; }
   it.expected = 'g';
-  const w = it.lum.w, h = it.lum.h, meas = st => { const o = {...V, ST: st}; return analyze(it.L, w, h, o, it.ps); };
-  const areaAt = {}; let cand = [];
-  for(let st=5; st<=95; st++){ const R = meas(st); if(R.best){ areaAt[st] = R.areaPct; cand.push(st); } }
+  const w = it.lum.w, h = it.lum.h, before = {...V};
+  const blurCache = {};
+  const prep = (o) => { const r = Math.round(o.BLUR||0);
+    if(!(r in blurCache)) blurCache[r] = r>0 ? desenfocar(it.lum.L, w, h, r) : it.lum.L;
+    const base = blurCache[r], gain = (o.EXP??EXP_REF)/EXP_REF;
+    if(gain===1) return base; const q = new Float32Array(base.length); for(let i=0;i<base.length;i++) q[i] = Math.min(1, base[i]*gain); return q; };
+  const measure = (o, st) => analyze(prep(o), w, h, {...o, ST: st}, it.ps);
+  // 1) umbral estable con exposición y enfoque de referencia
+  const ref0 = {...V, EXP: EXP_REF, BLUR: 0}, areaAt = {}, cand = [];
+  for(let st=5; st<=95; st++){ const R = measure(ref0, st); if(R.best){ areaAt[st] = R.areaPct; cand.push(st); } }
   if(!cand.length){ $('esNota').innerHTML = '<b>No encontré el cordón</b> con ningún umbral. Revisa la ROI (RL/RR/RT/RB).'; reanalyze(true); return; }
-  let bestSt = null, bestVar = Infinity;
-  for(const st of cand){ const a = areaAt[st], lo = areaAt[st-3] ?? a, hi = areaAt[st+3] ?? a; const var_ = Math.abs(hi-lo)/Math.max(a,1e-6);
-    if(var_ < bestVar){ bestVar = var_; bestSt = st; } }
-  const R = meas(bestSt);
-  V.ST = bestSt;
+  let bestSt = cand[0], bestVar = Infinity;
+  for(const st of cand){ const a0 = areaAt[st], lo = areaAt[st-3] ?? a0, hi = areaAt[st+3] ?? a0; const v = Math.abs(hi-lo)/Math.max(a0,1e-6); if(v < bestVar){ bestVar = v; bestSt = st; } }
+  const R0 = measure(ref0, bestSt);
+  // 2) exposición y desenfoque: lo que menos mueve área y caja respecto a la referencia
+  let pick = {EXP: EXP_REF, BLUR: 0}, pickCost = Infinity;
+  for(const E of EXPS) for(const B of BLURS){ const R = measure({...V, EXP:E, BLUR:B}, bestSt); if(!R.best) continue;
+    const cost = Math.abs(R.areaPct-R0.areaPct)/Math.max(R0.areaPct,1e-6) + Math.abs(R.boxPct-R0.boxPct)/Math.max(R0.boxPct,1e-6) + 0.001*(Math.abs(E-EXP_REF)/10 + B);
+    if(cost < pickCost){ pickCost = cost; pick = {EXP:E, BLUR:B}; } }
+  V.ST = bestSt; V.EXP = pick.EXP; V.BLUR = pick.BLUR;
+  // 3) rangos alrededor de lo que mide la foto con los valores finales
+  const R = measure(V, bestSt);
   V.AMN = Math.max(0, redondea(R.areaPct*0.8, .5)); V.AMX = Math.min(100, redondea(R.areaPct*1.2, .5));
   V.BMN = Math.max(0, redondea(R.boxPct*0.8, .5));  V.BMX = Math.min(100, redondea(R.boxPct*1.2, .5));
   V.PMN = Math.max(0, redondea(R.perim*0.8, 50));   V.PMX = redondea(R.perim*1.2, 50);
-  const anc = R.ancho ? R.checks.find(c=>c.n==='Ancho (sección)')?.v : null;
+  const anc = R.checks.find(c=>c.n==='Ancho (sección)')?.v;
   if(anc){ V.CMN = Math.max(0, Math.round(anc*0.7)); V.CMX = Math.round(anc*1.3); }
   save(); renderParams(); reanalyze(true);
   const R2 = imgs[sel].R;
-  $('esNota').innerHTML = `Ajustado a <b>${esc(it.name)}</b>: umbral ST ${bestSt} (el más estable), área ${R.areaPct.toFixed(1)} %, caja ${R.boxPct.toFixed(1)} %, perímetro ${Math.round(R.perim)} px, rangos ±20 %. ` +
-    (R2.pass ? '<b>Esta foto pasa.</b>' : `<b>Sigue fallando:</b> ${esc(R2.checks.filter(c=>!c.ok).map(c=>c.why||c.n).join(' · '))}`) +
-    ' Revisa que las demás imágenes sigan bien con <b>Sugerir rangos</b> o a mano.';
+  const KEYS = ['ST','EXP','BLUR','AMN','AMX','BMN','BMX','PMN','PMX','CMN','CMX'];
+  const chg = KEYS.filter(k=>before[k]!==V[k]).map(k=>`<span>${k} ${before[k]} → <b>${V[k]}</b></span>`).join('');
+  const fin = KEYS.map(k=>`${k} ${V[k]}`).join(' · ');
+  $('esNota').innerHTML = `Ajustado a <b>${esc(it.name)}</b>. ${R2.pass ? '<b>Esta foto pasa.</b>' : `<b>Sigue fallando:</b> ${esc(R2.checks.filter(c=>!c.ok).map(c=>c.why||c.n).join(' · '))}`}
+    <div class="final"><small>Valores finales</small><div>${esc(fin)}</div></div>
+    <div class="final"><small>Lo que se movió (antes → después)</small><div class="facts">${chg || 'Nada cambió'}</div></div>
+    <small>Revisa las demás imágenes con <b>Sugerir rangos con las buenas</b> o a mano.</small>`;
 };
-
