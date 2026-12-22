@@ -1,0 +1,688 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#2F6BFF">
+<title>Escalímetro · etiqueta 36 × 17 mm</title>
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;background:#0b0d10;color:#e7eaee;font:15px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+body{min-height:100vh;padding:env(safe-area-inset-top) 0 calc(env(safe-area-inset-bottom) + 104px)}
+header{padding:14px 16px 6px;font-weight:600;font-size:17px}
+header small{display:block;color:#8b95a1;font-weight:400;font-size:13px}
+#stage{margin:10px 12px 0;background:#14181e;border-radius:14px;overflow:hidden;touch-action:none;position:relative}
+#zw{transform-origin:0 0;width:100%}
+#cv{width:100%;height:auto;display:block;-webkit-user-select:none;user-select:none}
+#loupe{position:fixed;border-radius:50%;border:3px solid #fff;box-shadow:0 6px 20px rgba(0,0,0,.5);display:none;z-index:60;pointer-events:none;background:#000}
+#msg{margin:12px 16px;color:#b9c2cc;min-height:22px}
+#msg.ok{color:#6ee7a0}
+#msg.err{color:#ff8a8a}
+#tabs{display:flex;gap:8px;margin:10px 12px 0}
+.tab{flex:1;padding:10px;border-radius:10px;background:#1a1f27;border:0;color:#cfd6df;font:inherit}
+.tab.on{background:#2a6df4;color:#fff}
+.row{display:flex;align-items:center;gap:10px;margin:10px 16px;color:#b9c2cc}
+input[type=range]{flex:1}
+#list{margin:10px 16px;padding:0;list-style:none}
+#list li{padding:10px 12px;border-radius:10px;background:#14181e;margin-bottom:6px;display:flex;justify-content:space-between;gap:8px}
+#list li.on{outline:2px solid #ffd23f}
+#dl{display:block;margin:10px 16px;padding:12px;border-radius:10px;background:#2b323c;color:#fff;text-decoration:none;text-align:center}
+.dock{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 14px);display:flex;gap:8px;background:rgba(28,33,41,.94);backdrop-filter:blur(8px);padding:8px;border-radius:999px;box-shadow:0 8px 24px rgba(0,0,0,.45)}
+.dock label{padding:14px 20px;border-radius:999px;background:#2a6df4;color:#fff;font-weight:600;cursor:pointer;white-space:nowrap}
+.dock label.alt{background:#2b323c}
+.dock input{display:none}
+#cv{touch-action:none;cursor:crosshair}
+#meas{margin:10px 16px;padding:0;list-style:none}
+#meas li{padding:10px 12px;border-radius:10px;background:#14181e;margin-bottom:6px;display:flex;justify-content:space-between;gap:8px;cursor:pointer}
+.pill{flex:1;padding:12px;border-radius:10px;background:#2b323c;color:#fff;text-decoration:none;text-align:center;border:0;font:inherit}
+#btns{display:flex;gap:8px}
+#hint{color:#8b95a1;font-size:13px}
+#ar{position:fixed;inset:0;background:#000;z-index:80}
+#arv{display:none}
+#arc{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+#armsg{position:absolute;top:14px;left:12px;right:12px;background:rgba(0,0,0,.65);padding:10px 12px;border-radius:10px;color:#fff}
+#arbtn{position:absolute;bottom:calc(env(safe-area-inset-bottom) + 20px);left:0;right:0;display:flex;gap:8px;justify-content:center}
+#arbtn .pill{flex:0 0 auto;padding:12px 22px}
+</style>
+</head>
+<body>
+<header>Escalímetro<small>Foto completa rectificada · etiqueta 36 × 17 mm</small></header>
+<div id="stage"><div id="zw"><canvas id="cv"></canvas></div></div>
+<div id="msg">Sube o toma una foto de la etiqueta con sus dos targets completos.</div>
+<div id="tabs" hidden>
+  <button class="tab on" data-t="rect">Rectificada</button>
+  <button class="tab" data-t="orig">Original</button>
+</div>
+<div class="row" id="sensRow" hidden>Sensibilidad líneas <input type="range" id="sens" min="0.5" max="2" step="0.05" value="1"></div>
+<div class="row" id="hint" hidden>Pellizca para hacer zoom. Mantén presionado para la lupa y suelta para fijar un punto. Dos puntos generan la línea. Toca una medida para borrarla.</div>
+<ul id="meas" hidden></ul>
+<div class="row" id="btns" hidden><button class="pill" id="zoom">Restablecer vista</button><button class="pill" id="clr">Borrar medidas</button><a class="pill" id="dl" download="vista_rectificada.png">Descargar PNG</a></div>
+
+<nav class="dock">
+  <label>Subir foto<input type="file" accept="image/*" id="fUp"></label>
+  <label class="alt">Tomar foto<input type="file" accept="image/*" capture="environment" id="fCam"></label>
+  <label class="alt" id="arBtn">AR en vivo</label>
+</nav>
+
+<div id="ar" hidden>
+  <video id="arv" playsinline muted></video>
+  <canvas id="arc"></canvas>
+  <div id="armsg">Busca la etiqueta con la cámara…</div>
+  <div id="arbtn"><button class="pill" id="arclr">Borrar</button><button class="pill" id="arx">Cerrar</button></div>
+</div>
+<script>
+const $ = s => document.querySelector(s);
+const LAB = {W:36, H:17, M:12, pos:{0:[3,2.5], 1:[21,2.5]}};
+const CODES = {0:17318416, 1:17318423};          // patrón interior 5×5 (ArUco ORIGINAL), 1 = blanco
+
+const cv = $('#cv'), ctx = cv.getContext('2d');
+const mk = (w,h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+let F = null, R = null, LD = null, LINES = [], VIEWS = {orig:null, rect:null}, CUR = 'rect', SEL = -1, MARKS = [];
+
+function msg(t, cls=''){ const m = $('#msg'); m.textContent = t; m.className = cls; }
+function show(v){ cv.width = v.width; cv.height = v.height; ctx.drawImage(v,0,0); }
+
+/* ---------- álgebra 3×3 y homografías ---------- */
+function solve(A,b){
+  const n=b.length, M=A.map((r,i)=>[...r,b[i]]);
+  for(let c=0;c<n;c++){
+    let p=c; for(let r=c+1;r<n;r++) if(Math.abs(M[r][c])>Math.abs(M[p][c])) p=r;
+    [M[c],M[p]]=[M[p],M[c]];
+    const d=M[c][c]; if(Math.abs(d)<1e-12) return null;
+    for(let r=0;r<n;r++){ if(r===c) continue; const f=M[r][c]/d; if(f) for(let k=c;k<=n;k++) M[r][k]-=f*M[c][k]; }
+  }
+  return M.map((r,i)=>r[n]/r[i]);
+}
+function normT(pts){
+  let mx=0,my=0; pts.forEach(p=>{mx+=p[0];my+=p[1];}); mx/=pts.length; my/=pts.length;
+  let d=0; pts.forEach(p=>d+=Math.hypot(p[0]-mx,p[1]-my)); d=(d/pts.length)||1;
+  return {s:Math.SQRT2/d, mx, my};
+}
+function mul3(A,B){
+  const C=new Array(9).fill(0);
+  for(let i=0;i<3;i++)for(let j=0;j<3;j++){ let s=0; for(let k=0;k<3;k++) s+=A[i*3+k]*B[k*3+j]; C[i*3+j]=s; }
+  return C;
+}
+function homography(src,dst){
+  if(src.length<4) return null;
+  const Ts=normT(src), Td=normT(dst);
+  const AtA=Array.from({length:8},()=>new Array(8).fill(0)), Atb=new Array(8).fill(0);
+  for(let i=0;i<src.length;i++){
+    const x=(src[i][0]-Ts.mx)*Ts.s, y=(src[i][1]-Ts.my)*Ts.s;
+    const u=(dst[i][0]-Td.mx)*Td.s, v=(dst[i][1]-Td.my)*Td.s;
+    const rows=[[x,y,1,0,0,0,-u*x,-u*y,u],[0,0,0,x,y,1,-v*x,-v*y,v]];
+    for(const r of rows){ for(let a=0;a<8;a++){ Atb[a]+=r[a]*r[8]; for(let b=0;b<8;b++) AtA[a][b]+=r[a]*r[b]; } }
+  }
+  const h=solve(AtA,Atb); if(!h) return null;
+  const Hn=[h[0],h[1],h[2],h[3],h[4],h[5],h[6],h[7],1];
+  const Sm=[Ts.s,0,-Ts.s*Ts.mx, 0,Ts.s,-Ts.s*Ts.my, 0,0,1];
+  const Ti=[1/Td.s,0,Td.mx, 0,1/Td.s,Td.my, 0,0,1];
+  return mul3(Ti,mul3(Hn,Sm));
+}
+function hApply(m,x,y){ const w=m[6]*x+m[7]*y+m[8]; return [(m[0]*x+m[1]*y+m[2])/w, (m[3]*x+m[4]*y+m[5])/w]; }
+function hInv(m){
+  const [a,b,c,d,e,f,g,h,i]=m;
+  const A=e*i-f*h, B=-(d*i-f*g), C=d*h-e*g;
+  const det=a*A+b*B+c*C;
+  return [A/det, -(b*i-c*h)/det, (b*f-c*e)/det,
+          B/det, (a*i-c*g)/det, -(a*f-c*d)/det,
+          C/det, -(a*h-b*g)/det, (a*e-b*d)/det];
+}
+
+/* ---------- detección de targets ---------- */
+function adaptive(g,w,h){
+  const win=Math.max(15,(Math.round(Math.min(w,h)/20))|1), half=win>>1;
+  const I=new Float64Array((w+1)*(h+1));
+  for(let y=0;y<h;y++){ let row=0; for(let x=0;x<w;x++){ row+=g[y*w+x]; I[(y+1)*(w+1)+x+1]=I[y*(w+1)+x+1]+row; } }
+  const out=new Uint8Array(w*h);
+  for(let y=0;y<h;y++){
+    const y0=Math.max(0,y-half), y1=Math.min(h-1,y+half);
+    for(let x=0;x<w;x++){
+      const x0=Math.max(0,x-half), x1=Math.min(w-1,x+half);
+      const area=(x1-x0+1)*(y1-y0+1);
+      const s=I[(y1+1)*(w+1)+x1+1]-I[y0*(w+1)+x1+1]-I[(y1+1)*(w+1)+x0]+I[y0*(w+1)+x0];
+      out[y*w+x] = g[y*w+x] < s/area-12 ? 1 : 0;
+    }
+  }
+  return out;
+}
+function components(mask,w,h){
+  const seen=new Uint8Array(w*h), stack=new Int32Array(w*h), comps=[];
+  for(let s=0;s<w*h;s++){
+    if(!mask[s]||seen[s]) continue;
+    let sp=0; stack[sp++]=s; seen[s]=1;
+    const pix=[]; let minx=w,maxx=-1,miny=h,maxy=-1;
+    while(sp){
+      const p=stack[--sp]; pix.push(p);
+      const x=p%w, y=(p-x)/w;
+      if(x<minx)minx=x; if(x>maxx)maxx=x; if(y<miny)miny=y; if(y>maxy)maxy=y;
+      if(x>0   && mask[p-1] && !seen[p-1]){ seen[p-1]=1; stack[sp++]=p-1; }
+      if(x<w-1 && mask[p+1] && !seen[p+1]){ seen[p+1]=1; stack[sp++]=p+1; }
+      if(y>0   && mask[p-w] && !seen[p-w]){ seen[p-w]=1; stack[sp++]=p-w; }
+      if(y<h-1 && mask[p+w] && !seen[p+w]){ seen[p+w]=1; stack[sp++]=p+w; }
+    }
+    comps.push({pix,minx,maxx,miny,maxy});
+  }
+  return comps;
+}
+// Cuatro esquinas de un cuadrado: el punto más lejano en cada sector de 90°
+function squareQuad(c,w,h){
+  const bw=c.maxx-c.minx+1, bh=c.maxy-c.miny+1;
+  if(bw<12||bh<12) return null;
+  const ar=bw/bh; if(ar<0.7||ar>1.4) return null;
+  if(bw>w*0.5||bh>h*0.5) return null;
+  const fill=c.pix.length/(bw*bh); if(fill<0.2||fill>0.85) return null;
+  const cx=(c.minx+c.maxx)/2, cy=(c.miny+c.maxy)/2;
+  let best=-1, a0=0;
+  for(const p of c.pix){ const x=p%w, y=(p-x)/w; const d=(x-cx)**2+(y-cy)**2; if(d>best){ best=d; a0=Math.atan2(y-cy,x-cx); } }
+  const far=[null,null,null,null], fd=[-1,-1,-1,-1];
+  for(const p of c.pix){
+    const x=p%w, y=(p-x)/w;
+    let a=Math.atan2(y-cy,x-cx)-a0+Math.PI/4;
+    a=((a%(2*Math.PI))+2*Math.PI)%(2*Math.PI);
+    const k=Math.floor(a/(Math.PI/2))&3;
+    const d=(x-cx)**2+(y-cy)**2;
+    if(d>fd[k]){ fd[k]=d; far[k]=[x,y]; }
+  }
+  if(far.some(f=>!f)) return null;
+  return far;
+}
+function sampleGrid(bin,w,h,Q){
+  const Hm=homography([[0,0],[7,0],[7,7],[0,7]],Q); if(!Hm) return null;
+  const g=new Array(49);
+  for(let r=0;r<7;r++)for(let c=0;c<7;c++){
+    const [x,y]=hApply(Hm,c+0.5,r+0.5);
+    const xi=Math.round(x), yi=Math.round(y);
+    if(xi<1||yi<1||xi>=w-1||yi>=h-1) return null;
+    let s=0; for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++) s+=bin[(yi+dy)*w+xi+dx];
+    g[r*7+c] = s>=5 ? 1 : 0;
+  }
+  return g;
+}
+function decodeGrid(g){
+  for(let i=0;i<7;i++){ if(!g[i]||!g[42+i]||!g[i*7]||!g[i*7+6]) return null; }
+  let code=0;
+  for(let r=1;r<=5;r++)for(let c=1;c<=5;c++) code = code*2 + (g[r*7+c] ? 0 : 1);
+  let best=null, bd=99, second=99;
+  for(const id of [0,1]){
+    let d=0, x=code^CODES[id]; while(x){ d+=x&1; x>>=1; }
+    if(d<bd){ second=bd; bd=d; best=id; } else if(d<second) second=d;
+  }
+  if(bd>1 || second-bd<2) return null;
+  return best;
+}
+function detectMarkers(gray,w,h){
+  const bin=adaptive(gray,w,h);
+  const found=[];
+  for(const c of components(bin,w,h)){
+    const Q=squareQuad(c,w,h); if(!Q) continue;
+    for(let r=0;r<4;r++){
+      const Qr=[Q[r],Q[(r+1)%4],Q[(r+2)%4],Q[(r+3)%4]];
+      const g=sampleGrid(bin,w,h,Qr); if(!g) continue;
+      const id=decodeGrid(g);
+      if(id!==null){ found.push({id,Q:Qr}); break; }
+    }
+  }
+  return found;
+}
+
+/* ---------- vista completa rectificada ---------- */
+let VS = 60, VX0 = 0, VY0 = 0;               // px por mm y origen (mm) de la vista
+const toPx = (x,y) => [(x-VX0)*VS, (y-VY0)*VS];
+const toMM = (px,py) => [px/VS+VX0, py/VS+VY0];
+let SNAP = [], PEND = [], PREVIEW = null, DOWN = null, MEAS = [];
+const cvRect = () => cv.getBoundingClientRect();
+
+function rectify(Hinv, bw, bh){
+  const RW = Math.max(2, Math.round(bw*VS)), RH = Math.max(2, Math.round(bh*VS));
+  const out = mk(RW,RH), oc = out.getContext('2d'), img = oc.createImageData(RW,RH), o = img.data;
+  const fw = F.width, fh = F.height, fd = F.getContext('2d').getImageData(0,0,fw,fh).data;
+  for(let v=0; v<RH; v++) for(let u=0; u<RW; u++){
+    const [mx,my] = toMM(u+0.5, v+0.5);
+    const [px,py] = hApply(Hinv, mx, my);
+    const idx = (v*RW+u)*4;
+    if(px<0 || py<0 || px>fw-1 || py>fh-1){ o[idx]=o[idx+1]=o[idx+2]=40; o[idx+3]=255; continue; }
+    const x0=px|0, y0=py|0, x1=Math.min(x0+1,fw-1), y1=Math.min(y0+1,fh-1), ax=px-x0, ay=py-y0;
+    for(let ch=0; ch<3; ch++){
+      const a=fd[(y0*fw+x0)*4+ch], b=fd[(y0*fw+x1)*4+ch], c=fd[(y1*fw+x0)*4+ch], d=fd[(y1*fw+x1)*4+ch];
+      o[idx+ch] = (a*(1-ax)+b*ax)*(1-ay) + (c*(1-ax)+d*ax)*ay;
+    }
+    o[idx+3]=255;
+  }
+  oc.putImageData(img,0,0);
+  return out;
+}
+
+/* ---------- líneas rectas (Sobel + Hough) ---------- */
+function buildLineData(Rc){
+  const w2=Rc.width>>1, h2=Rc.height>>1;
+  const d = Rc.getContext('2d').getImageData(0,0,Rc.width,Rc.height).data;
+  const G = new Float32Array(w2*h2);
+  for(let y=0; y<h2; y++) for(let x=0; x<w2; x++){
+    let s=0;
+    for(let dy=0; dy<2; dy++) for(let dx=0; dx<2; dx++){ const j=((2*y+dy)*Rc.width+(2*x+dx))*4; s+=0.299*d[j]+0.587*d[j+1]+0.114*d[j+2]; }
+    G[y*w2+x]=s/4;
+  }
+  const hg=new Uint32Array(256); for(let i=0;i<G.length;i++) hg[Math.max(0,Math.min(255,G[i]|0))]++;
+  let lo=0, hi=255, ac=0;
+  for(let b=0;b<256;b++){ ac+=hg[b]; if(ac>=G.length*0.02){ lo=b; break; } }
+  ac=0; for(let b=0;b<256;b++){ ac+=hg[b]; if(ac>=G.length*0.98){ hi=b; break; } }
+  const span=Math.max(10,hi-lo);
+  for(let i=0;i<G.length;i++) G[i]=Math.max(0,Math.min(255,(G[i]-lo)/span*255));
+  const mag=new Float32Array(w2*h2);
+  for(let y=1; y<h2-1; y++) for(let x=1; x<w2-1; x++){
+    const i=y*w2+x;
+    const gx=(G[i-w2+1]+2*G[i+1]+G[i+w2+1])-(G[i-w2-1]+2*G[i-1]+G[i+w2-1]);
+    const gy=(G[i+w2-1]+2*G[i+w2]+G[i+w2+1])-(G[i-w2-1]+2*G[i-w2]+G[i-w2+1]);
+    mag[i]=Math.hypot(gx,gy)/8;
+  }
+  // se ignoran los targets (zona de los marcadores)
+  const mask=new Uint8Array(w2*h2), m=0.8;
+  for(const id of Object.keys(LAB.pos)){
+    const [px,py]=LAB.pos[id];
+    const [ax,ay]=toPx(px-m,py-m), [bx,by]=toPx(px+LAB.M+m,py+LAB.M+m);
+    const x0=Math.max(0,Math.floor(ax/2)), x1=Math.min(w2-1,Math.ceil(bx/2));
+    const y0=Math.max(0,Math.floor(ay/2)), y1=Math.min(h2-1,Math.ceil(by/2));
+    for(let y=y0;y<=y1;y++) for(let x=x0;x<=x1;x++) mask[y*w2+x]=1;
+  }
+  return {w2,h2,mag,mask};
+}
+function findLines(LDx, sens){
+  const {w2,h2,mag,mask}=LDx, total=w2*h2;
+  let mx=1; for(let i=0;i<total;i++) if(mag[i]>mx) mx=mag[i];
+  const hist=new Uint32Array(256); let nm=0;
+  for(let i=0;i<total;i++) if(!mask[i]){ hist[Math.min(255,(mag[i]/mx*255)|0)]++; nm++; }
+  let acc=0, p80=255;
+  for(let b=0;b<256;b++){ acc+=hist[b]; if(acc>=nm*0.8){ p80=b; break; } }
+  const thr=(p80/255*mx)/sens;
+  const E=[];
+  for(let i=0;i<total;i++) if(mag[i]>thr && !mask[i]) E.push(i);
+  const diag=Math.ceil(Math.hypot(w2,h2))+1, RB=2*diag+1, NA=180;
+  const cosA=new Float64Array(NA), sinA=new Float64Array(NA);
+  for(let a=0;a<NA;a++){ const t=a*Math.PI/NA; cosA[a]=Math.cos(t); sinA[a]=Math.sin(t); }
+  const X=new Float64Array(E.length), Y=new Float64Array(E.length);
+  const A=new Uint32Array(NA*RB);
+  for(let k=0;k<E.length;k++){
+    const x=E[k]%w2, y=(E[k]-x)/w2; X[k]=x; Y[k]=y;
+    for(let a=0;a<NA;a++) A[a*RB+Math.round(x*cosA[a]+y*sinA[a])+diag]++;
+  }
+  const minLen=6*VS/2, minVotes=Math.max(20,Math.round(minLen*0.7));
+  const used=new Uint8Array(NA*RB), out=[];
+  for(let n=0;n<40;n++){
+    let best=0, bi=-1;
+    for(let i=0;i<A.length;i++) if(A[i]>best && !used[i]){ best=A[i]; bi=i; }
+    if(bi<0||best<minVotes) break;
+    const a=Math.floor(bi/RB), r=bi%RB, rho=r-diag, c=cosA[a], s=sinA[a];
+    for(let da=-5;da<=5;da++) for(let dr=-8;dr<=8;dr++){
+      const aa=(a+da+NA)%NA, rr=r+dr; if(rr>=0&&rr<RB) used[aa*RB+rr]=1;
+    }
+    const ts=[];
+    for(let k=0;k<X.length;k++){ const dd=X[k]*c+Y[k]*s-rho; if(Math.abs(dd)<=1.5) ts.push(-X[k]*s+Y[k]*c); }
+    ts.sort((p,q)=>p-q);
+    if(!ts.length) continue;
+    const segs=[]; let st=ts[0], pv=ts[0];
+    for(let j=1;j<ts.length;j++){ if(ts[j]-pv>4){ if(pv-st>=minLen) segs.push([st,pv]); st=ts[j]; } pv=ts[j]; }
+    if(pv-st>=minLen) segs.push([st,pv]);
+    for(const [t0,t1] of segs){
+      const P=(t)=>[ ((rho*c-t*s)*2)/VS+VX0, ((rho*s+t*c)*2)/VS+VY0 ];
+      const [x0,y0]=P(t0), [x1,y1]=P(t1);
+      const len=Math.hypot(x1-x0,y1-y0), ang=(a+90)%180;
+      const mxm=(x0+x1)/2, mym=(y0+y1)/2;
+      const dup=out.some(o=>{ const dA=Math.min(Math.abs(o.ang-ang),180-Math.abs(o.ang-ang)); if(dA>3) return false;
+        const ux=o.x1-o.x0, uy=o.y1-o.y0, ul=Math.hypot(ux,uy)||1;
+        return Math.abs(ux*(mym-o.y0)-uy*(mxm-o.x0))/ul < 0.8; });
+      if(!dup) out.push({x0,y0,x1,y1,len,ang});
+    }
+  }
+  out.sort((p,q)=>q.len-p.len);
+  return out.slice(0,12);
+}
+
+/* ---------- intersecciones y puntos de ajuste ---------- */
+function segIntersect(p,q){
+  const d1x=p.x1-p.x0, d1y=p.y1-p.y0, d2x=q.x1-q.x0, d2y=q.y1-q.y0;
+  const den=d1x*d2y-d1y*d2x; if(Math.abs(den)<1e-9) return null;
+  const t=((q.x0-p.x0)*d2y-(q.y0-p.y0)*d2x)/den;
+  const u=((q.x0-p.x0)*d1y-(q.y0-p.y0)*d1x)/den;
+  const lp=Math.hypot(d1x,d1y), lq=Math.hypot(d2x,d2y), tol=0.25;
+  if(t<-tol/lp||t>1+tol/lp||u<-tol/lq||u>1+tol/lq) return null;
+  return [p.x0+t*d1x, p.y0+t*d1y];
+}
+function buildSnap(){
+  const pts=[[0,0],[LAB.W,0],[LAB.W,LAB.H],[0,LAB.H]];
+  for(const id of Object.keys(LAB.pos)){ const [x,y]=LAB.pos[id], M=LAB.M; pts.push([x,y],[x+M,y],[x+M,y+M],[x,y+M]); }
+  LINES.forEach(l=>pts.push([l.x0,l.y0],[l.x1,l.y1]));
+  for(let i=0;i<LINES.length;i++) for(let j=i+1;j<LINES.length;j++){ const p=segIntersect(LINES[i],LINES[j]); if(p) pts.push(p); }
+  const out=[];
+  for(const p of pts) if(!out.some(q=>Math.hypot(q[0]-p[0],q[1]-p[1])<0.25)) out.push(p);
+  return out;
+}
+function snapMM(p){
+  const r=cvRect(), cssPerPx=r.width/cv.width;
+  const mmR = 7/(cssPerPx*VS);                  // radio de ajuste: 7 px de pantalla
+  let best=null, bd=mmR;
+  for(const q of SNAP){ const d=Math.hypot(q[0]-p[0],q[1]-p[1]); if(d<bd){ bd=d; best=q; } }
+  return best || p;
+}
+function evMM(e){
+  const r=cvRect();
+  return toMM((e.clientX-r.left)*cv.width/r.width, (e.clientY-r.top)*cv.height/r.height);
+}
+const fmt = mm => `${mm.toFixed(2)} mm`;
+
+/* ---------- dibujo ---------- */
+function drawMeas(a,b,len,color,lw,fs){
+  const [x0,y0]=toPx(a[0],a[1]), [x1,y1]=toPx(b[0],b[1]);
+  ctx.strokeStyle=color; ctx.lineWidth=lw; ctx.beginPath(); ctx.moveTo(x0,y0); ctx.lineTo(x1,y1); ctx.stroke();
+  ctx.fillStyle=color; [[x0,y0],[x1,y1]].forEach(([x,y])=>{ ctx.beginPath(); ctx.arc(x,y,lw*2.2,0,6.283); ctx.fill(); });
+  if(len!=null){
+    const mx=(x0+x1)/2, my=(y0+y1)/2;
+    ctx.font=`bold ${fs}px system-ui`;
+    const txt=`${len.toFixed(2)} mm`;
+    ctx.lineWidth=fs/4; ctx.strokeStyle='#000'; ctx.strokeText(txt, mx+fs*0.4, my-fs*0.4);
+    ctx.fillStyle='#fff'; ctx.fillText(txt, mx+fs*0.4, my-fs*0.4);
+  }
+}
+function render(){
+  if(!R) return;
+  cv.width=R.width; cv.height=R.height;
+  ctx.drawImage(R,0,0);
+  const lw=Math.max(2,R.width/800), dot=Math.max(4,R.width/300), fs=Math.max(16,R.width/45);
+  ctx.setLineDash([lw*3,lw*3]); ctx.strokeStyle='#2a6df4'; ctx.lineWidth=lw;
+  const [x0,y0]=toPx(0,0), [x1,y1]=toPx(LAB.W,LAB.H);
+  ctx.strokeRect(x0,y0,x1-x0,y1-y0); ctx.setLineDash([]);
+  ctx.strokeStyle='#2a6df4';
+  for(const id of Object.keys(LAB.pos)){ const [x,y]=LAB.pos[id]; const [a,b]=toPx(x,y); ctx.strokeRect(a,b,LAB.M*VS,LAB.M*VS); }
+  ctx.strokeStyle='rgba(255,59,107,.9)'; ctx.lineWidth=lw;
+  for(const l of LINES){ const [a,b]=toPx(l.x0,l.y0), [c,d]=toPx(l.x1,l.y1); ctx.beginPath(); ctx.moveTo(a,b); ctx.lineTo(c,d); ctx.stroke(); }
+  ctx.fillStyle='rgba(255,255,255,.8)';
+  for(const q of SNAP){ const [a,b]=toPx(q[0],q[1]); ctx.beginPath(); ctx.arc(a,b,dot*0.5,0,6.283); ctx.fill(); }
+  for(const m of MEAS) drawMeas(m.a,m.b,m.len,'#ffd23f',lw,fs);
+  if(PREVIEW) drawMeas(PREVIEW.a,PREVIEW.b,Math.hypot(PREVIEW.b[0]-PREVIEW.a[0],PREVIEW.b[1]-PREVIEW.a[1]),'rgba(255,210,63,.55)',lw,fs);
+  if(LOUPE && CURSOR){ const [a,b]=toPx(CURSOR[0],CURSOR[1]); ctx.strokeStyle='#fff'; ctx.lineWidth=lw; ctx.beginPath(); ctx.arc(a,b,dot*1.4,0,6.283); ctx.stroke(); }
+  ctx.fillStyle='#6ee7a0';
+  for(const p of PEND){ const [a,b]=toPx(p[0],p[1]); ctx.beginPath(); ctx.arc(a,b,dot,0,6.283); ctx.fill(); }
+}
+function renderMeas(){
+  const ul=$('#meas'); ul.innerHTML=''; ul.hidden=!MEAS.length;
+  MEAS.forEach((m,i)=>{
+    const li=document.createElement('li');
+    li.innerHTML=`<span>${i+1}</span><span>${fmt(m.len)}</span><span>✕</span>`;
+    li.onclick=()=>{ MEAS.splice(i,1); renderMeas(); render(); };
+    ul.appendChild(li);
+  });
+  $('#btns').hidden = !R;
+}
+function setTab(t){
+  CUR=t;
+  document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('on', b.dataset.t===t));
+  if(t==='rect'){ $('#hint').hidden=false; render(); }
+  else { $('#hint').hidden=true; if(VIEWS.orig){ cv.width=VIEWS.orig.width; cv.height=VIEWS.orig.height; ctx.drawImage(VIEWS.orig,0,0); } }
+}
+function drawOrig(found, k){
+  const v=mk(F.width,F.height), c=v.getContext('2d');
+  c.drawImage(F,0,0);
+  c.lineWidth=Math.max(3,F.width/300);
+  c.font=`bold ${Math.round(F.width/25)}px system-ui`;
+  for(const m of found){
+    c.strokeStyle='#6ee7a0'; c.beginPath();
+    m.Q.forEach((q,i)=>{ const x=q[0]*k, y=q[1]*k; i?c.lineTo(x,y):c.moveTo(x,y); });
+    c.closePath(); c.stroke();
+    c.fillStyle='#6ee7a0'; c.fillText(`ID ${m.id}`, m.Q[0][0]*k, m.Q[0][1]*k-8);
+  }
+  VIEWS.orig=v;
+}
+
+/* ---------- zoom, lupa y medidas ---------- */
+const ZW=$('#zw'), ST=$('#stage');
+let Z={s:1,x:0,y:0}, PTRS=new Map(), GEST=null, LPT=null, LOUPE=false, CURSOR=null;
+const LOUP=document.createElement('canvas'); LOUP.id='loupe'; LOUP.width=240; LOUP.height=240; document.body.appendChild(LOUP);
+const stRect=()=>ST.getBoundingClientRect();
+function applyZ(){ ZW.style.transform=`translate(${Z.x}px,${Z.y}px) scale(${Z.s})`; }
+function clampZ(){
+  const sw=ST.clientWidth, sh=ST.clientHeight, W=ZW.clientWidth*Z.s, H=ZW.clientHeight*Z.s;
+  Z.x = W<=sw ? (sw-W)/2 : Math.min(0, Math.max(sw-W, Z.x));
+  Z.y = H<=sh ? 0 : Math.min(0, Math.max(sh-H, Z.y));
+}
+function resetZ(){ Z={s:1,x:0,y:0}; applyZ(); }
+function midLocal(a,b){ const sr=stRect(); return {x:(a.x+b.x)/2-sr.left, y:(a.y+b.y)/2-sr.top}; }
+function showLoupe(x,y){
+  const L=180, r=cvRect();
+  LOUP.style.display='block'; LOUP.style.width=L+'px'; LOUP.style.height=L+'px';
+  LOUP.style.left=Math.min(innerWidth-L-6, Math.max(6, x-L/2))+'px';
+  LOUP.style.top=Math.max(6, y-L-50)+'px';
+  const cx=(x-r.left)*cv.width/r.width, cy=(y-r.top)*cv.height/r.height;
+  const src=40*cv.width/r.width;
+  const g=LOUP.getContext('2d'); g.imageSmoothingEnabled=false; g.clearRect(0,0,240,240);
+  g.drawImage(cv, cx-src/2, cy-src/2, src, src, 0,0,240,240);
+  g.strokeStyle='#ff3b6b'; g.lineWidth=2; g.beginPath(); g.moveTo(120,0); g.lineTo(120,240); g.moveTo(0,120); g.lineTo(240,120); g.stroke();
+  g.strokeStyle='#fff'; g.beginPath(); g.arc(120,120,5,0,6.283); g.stroke();
+}
+function addPoint(p){ PEND.push(p); if(PEND.length===2){ addMeas(PEND[0],PEND[1]); PEND=[]; } }
+function addMeas(a,b){ MEAS.push({a,b,len:Math.hypot(b[0]-a[0],b[1]-a[1])}); }
+
+ST.addEventListener('pointerdown', e => {
+  if(!R||CUR!=='rect') return;
+  PTRS.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  ST.setPointerCapture(e.pointerId);
+  if(PTRS.size===2){
+    clearTimeout(LPT); LOUPE=false; LOUP.style.display='none'; DOWN=null; PREVIEW=null;
+    const [p1,p2]=[...PTRS.values()], m=midLocal(p1,p2);
+    GEST={d:Math.hypot(p1.x-p2.x,p1.y-p2.y), s:Z.s, lx:(m.x-Z.x)/Z.s, ly:(m.y-Z.y)/Z.s};
+    render(); return;
+  }
+  if(PTRS.size===1){
+    DOWN={x:e.clientX,y:e.clientY,mm:evMM(e),big:false};
+    clearTimeout(LPT);
+    LPT=setTimeout(()=>{ if(DOWN && !DOWN.big){ LOUPE=true; CURSOR=snapMM(DOWN.mm); showLoupe(DOWN.x,DOWN.y); render(); } }, 450);
+  }
+});
+ST.addEventListener('pointermove', e => {
+  if(!PTRS.has(e.pointerId)) return;
+  PTRS.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(PTRS.size>=2 && GEST){
+    const [p1,p2]=[...PTRS.values()], m=midLocal(p1,p2);
+    Z.s=Math.min(8,Math.max(1,GEST.s*Math.hypot(p1.x-p2.x,p1.y-p2.y)/GEST.d));
+    Z.x=m.x-GEST.lx*Z.s; Z.y=m.y-GEST.ly*Z.s;
+    clampZ(); applyZ(); return;
+  }
+  if(!DOWN) return;
+  if(Math.hypot(e.clientX-DOWN.x,e.clientY-DOWN.y)>10) DOWN.big=true;
+  if(LOUPE){ CURSOR=snapMM(evMM(e)); showLoupe(e.clientX,e.clientY); render(); return; }
+  if(DOWN.big){ PREVIEW={a:snapMM(DOWN.mm), b:snapMM(evMM(e))}; render(); }
+});
+function finish(e){
+  PTRS.delete(e.pointerId);
+  if(PTRS.size<2) GEST=null;
+  if(PTRS.size>0) return;
+  clearTimeout(LPT);
+  if(!DOWN) return;
+  if(LOUPE){ addPoint(snapMM(evMM(e))); LOUPE=false; LOUP.style.display='none'; CURSOR=null; }
+  else if(DOWN.big){ addMeas(snapMM(DOWN.mm), snapMM(evMM(e))); }
+  else { addPoint(snapMM(DOWN.mm)); }
+  DOWN=null; PREVIEW=null; renderMeas(); render();
+}
+ST.addEventListener('pointerup', finish);
+ST.addEventListener('pointercancel', e=>{ PTRS.delete(e.pointerId); GEST=null; clearTimeout(LPT); LOUPE=false; LOUP.style.display='none'; DOWN=null; PREVIEW=null; render(); });
+ST.addEventListener('wheel', e => {
+  if(!R) return;
+  e.preventDefault();
+  const k=e.deltaY<0?1.15:1/1.15, sr=stRect(), mx=e.clientX-sr.left, my=e.clientY-sr.top;
+  const lx=(mx-Z.x)/Z.s, ly=(my-Z.y)/Z.s;
+  Z.s=Math.min(8,Math.max(1,Z.s*k)); Z.x=mx-lx*Z.s; Z.y=my-ly*Z.s;
+  clampZ(); applyZ();
+}, {passive:false});
+$('#zoom').onclick = () => { resetZ(); };
+$('#clr').onclick = () => { MEAS=[]; PEND=[]; renderMeas(); render(); };
+
+document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>setTab(b.dataset.t));
+$('#sens').oninput = e => {
+  if(!LD) return;
+  LINES = findLines(LD, parseFloat(e.target.value));
+  SNAP = buildSnap(); render();
+  msg(`${LINES.length} líneas y ${SNAP.length} puntos de ajuste.`, 'ok');
+};
+
+/* ---------- flujo principal ---------- */
+function resetUI(){
+  $('#tabs').hidden=true; $('#sensRow').hidden=true; $('#hint').hidden=true; $('#meas').hidden=true; $('#btns').hidden=true;
+}
+function process(im){
+  msg('Buscando targets…');
+  resetUI();
+  const sc=Math.min(1, 2400/Math.max(im.width,im.height));
+  F=mk(Math.round(im.width*sc), Math.round(im.height*sc));
+  F.getContext('2d').drawImage(im,0,0,F.width,F.height);
+  const dsc=Math.min(1, 1000/Math.max(F.width,F.height));
+  const D=mk(Math.round(F.width*dsc), Math.round(F.height*dsc));
+  D.getContext('2d').drawImage(F,0,0,D.width,D.height);
+  const dd=D.getContext('2d').getImageData(0,0,D.width,D.height).data;
+  const gray=new Uint8Array(D.width*D.height);
+  for(let i=0,j=0;i<gray.length;i++,j+=4) gray[i]=(dd[j]*77+dd[j+1]*150+dd[j+2]*29)>>8;
+  const k=F.width/D.width;
+  const found=detectMarkers(gray,D.width,D.height);
+  const byId={}; found.forEach(f=>{ if(!(f.id in byId)) byId[f.id]=f; });
+  drawOrig(Object.values(byId), k);
+  VIEWS.orig=VIEWS.orig;
+  $('#tabs').hidden=false;
+  if(!byId[0] || !byId[1]){
+    const n=Object.keys(byId).length;
+    msg(n===0 ? 'No encontré los dos targets. Acerca la foto, evita sombras y que la etiqueta no se corte.'
+              : `Solo encontré el target ${Object.keys(byId)[0]}. Revisa que se vea completo el otro.`, 'err');
+    setTab('orig'); R=null; return;
+  }
+  const src=[], dst=[];
+  for(const id of [0,1]){
+    const [px,py]=LAB.pos[id], M=LAB.M;
+    byId[id].Q.forEach(q=>src.push(q));
+    dst.push([px,py],[px+M,py],[px+M,py+M],[px,py+M]);
+  }
+  const Hsm=homography(src,dst);
+  if(!Hsm){ msg('No pude calcular la perspectiva. Prueba otra foto.','err'); setTab('orig'); R=null; return; }
+  let err=0; src.forEach((p,i)=>{ const q=hApply(Hsm,p[0],p[1]); err=Math.max(err, Math.hypot(q[0]-dst[i][0], q[1]-dst[i][1])); });
+  const Hf=mul3(Hsm,[1/k,0,0, 0,1/k,0, 0,0,1]);
+  // bbox de toda la foto en mm (con el borde de la etiqueta incluido)
+  const corners=[[0,0],[F.width,0],[F.width,F.height],[0,F.height]].map(p=>hApply(Hf,p[0],p[1]));
+  let x0=Math.min(...corners.map(c=>c[0])), x1=Math.max(...corners.map(c=>c[0]));
+  let y0=Math.min(...corners.map(c=>c[1])), y1=Math.max(...corners.map(c=>c[1]));
+  if(x1-x0>1200 || y1-y0>1200){ x0=-150; x1=LAB.W+150; y0=-150; y1=LAB.H+150; }
+  const bw=x1-x0, bh=y1-y0;
+  VS=Math.max(0.5, Math.min(60, 3600/Math.max(bw,bh)));
+  VX0=x0; VY0=y0;
+  R=rectify(hInv(Hf), bw, bh);
+  LD=buildLineData(R);
+  LINES=findLines(LD, parseFloat($('#sens').value));
+  SNAP=buildSnap(); MEAS=[]; PEND=[]; PREVIEW=null;
+  $('#sensRow').hidden=false; $('#hint').hidden=false; $('#meas').hidden=false;
+  $('#dl').href=R.toDataURL('image/png');
+  resetZ(); renderMeas(); render();
+  msg(`Foto completa rectificada · error de targets ${err.toFixed(2)} mm · ${LINES.length} líneas y ${SNAP.length} puntos de ajuste.`, 'ok');
+  setTab('rect');
+  window.__T={done:true, err, lines:LINES.length, snaps:SNAP.length, W:R.width, H:R.height, VS, VX0, VY0};
+}
+function loadFile(f){
+  if(!f) return;
+  const url=URL.createObjectURL(f), im=new Image();
+  im.onload=()=>{ URL.revokeObjectURL(url); try{ process(im); }catch(e){ msg('Error al procesar: '+e.message,'err'); console.error(e); } };
+  im.onerror=()=>msg('No pude abrir esa imagen.','err');
+  im.src=url;
+}
+$('#fUp').onchange  = e => { loadFile(e.target.files[0]); e.target.value=''; };
+$('#fCam').onchange = e => { loadFile(e.target.files[0]); e.target.value=''; };
+
+/* ---------- AR en vivo: medir sobre el plano de la etiqueta ---------- */
+const AR={stream:null,running:false,H:null,Hinv:null,lastSeen:0,lastDet:0,T:null,sw:960,pend:[],meas:[],seen:{}};
+const arDet=mk(960,540);
+function arMsg(t,cls=''){ const m=$('#armsg'); m.textContent=t; m.style.color=cls==='ok'?'#6ee7a0':(cls==='err'?'#ff8a8a':'#fff'); }
+async function arStart(){
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){ msg('Este navegador no permite usar la cámara.','err'); return; }
+  const ov=$('#ar'), cvA=$('#arc');
+  ov.hidden=false; cvA.width=innerWidth; cvA.height=innerHeight;
+  try{
+    AR.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280}},audio:false});
+  }catch(e){ ov.hidden=true; msg(e.name==='NotAllowedError' ? 'La cámara está bloqueada para este sitio. Permítela en los ajustes del navegador, o usa "Tomar foto".' : 'No pude abrir la cámara: '+e.name,'err'); return; }
+  const v=$('#arv'); v.srcObject=AR.stream; await v.play();
+  AR.running=true; AR.pend=[]; AR.meas=[]; arMsg('Busca la etiqueta con la cámara…');
+  requestAnimationFrame(arLoop);
+}
+function arStop(){
+  AR.running=false;
+  if(AR.stream){ AR.stream.getTracks().forEach(t=>t.stop()); AR.stream=null; }
+  $('#ar').hidden=true;
+}
+function arLoop(){
+  if(!AR.running) return;
+  const cvA=$('#arc'), c=cvA.getContext('2d'), v=$('#arv');
+  const vw=v.videoWidth, vh=v.videoHeight;
+  if(vw){
+    const W=cvA.width, Hh=cvA.height, k=Math.max(W/vw,Hh/vh);
+    AR.T={k, ox:(W-vw*k)/2, oy:(Hh-vh*k)/2, vw, vh};
+    c.clearRect(0,0,W,Hh);
+    c.drawImage(v, AR.T.ox, AR.T.oy, vw*k, vh*k);
+    const now=performance.now();
+    if(now-AR.lastDet>250){ AR.lastDet=now; arDetect(); }
+    arDraw();
+  }
+  requestAnimationFrame(arLoop);
+}
+function arDetect(){
+  const {vw,vh}=AR.T, sw=AR.sw, sh=Math.round(vh*sw/vw);
+  arDet.width=sw; arDet.height=sh;
+  const dc=arDet.getContext('2d');
+  dc.drawImage($('#arv'),0,0,sw,sh);
+  const im=dc.getImageData(0,0,sw,sh).data;
+  const gray=new Uint8Array(sw*sh);
+  for(let i=0,j=0;i<gray.length;i++,j+=4) gray[i]=(im[j]*77+im[j+1]*150+im[j+2]*29)>>8;
+  const found=detectMarkers(gray,sw,sh);
+  const byId={}; found.forEach(f=>{ if(!(f.id in byId)) byId[f.id]=f; });
+  AR.seen=byId;
+  if(byId[0]&&byId[1]){
+    const src=[],dst=[];
+    for(const id of [0,1]){ const [px,py]=LAB.pos[id], M=LAB.M; byId[id].Q.forEach(q=>src.push(q)); dst.push([px,py],[px+M,py],[px+M,py+M],[px,py+M]); }
+    const Hm=homography(src,dst);
+    if(Hm){ AR.H=Hm; AR.Hinv=hInv(Hm); AR.lastSeen=performance.now(); }
+  }
+}
+const arToScreen=(x,y)=>{ const {k,ox,oy,vw}=AR.T, sc=vw/AR.sw; const [sx,sy]=hApply(AR.Hinv,x,y); return [ox+sx*sc*k, oy+sy*sc*k]; };
+const arToMM=(X,Y)=>{ const {k,ox,oy,vw}=AR.T, sc=vw/AR.sw; return hApply(AR.H,(X-ox)/(k*sc),(Y-oy)/(k*sc)); };
+function arDraw(){
+  const cvA=$('#arc'), c=cvA.getContext('2d');
+  const planeOK = !!AR.H && performance.now()-AR.lastSeen<1500;
+  if(!planeOK){ arMsg(AR.H?'Plano perdido: acerca la cámara a la etiqueta.':'Busca la etiqueta con la cámara…'); return; }
+  arMsg('Plano detectado · toca dos puntos sobre la etiqueta para medir.','ok');
+  const poly=(pts,col,lw)=>{ c.strokeStyle=col; c.lineWidth=lw; c.beginPath(); pts.forEach((p,i)=>{ const [X,Y]=arToScreen(p[0],p[1]); i?c.lineTo(X,Y):c.moveTo(X,Y); }); c.closePath(); c.stroke(); };
+  poly([[0,0],[LAB.W,0],[LAB.W,LAB.H],[0,LAB.H]],'#2a6df4',3);
+  for(const id of Object.keys(LAB.pos)){ const [x,y]=LAB.pos[id], M=LAB.M; poly([[x,y],[x+M,y],[x+M,y+M],[x,y+M]],'#2a6df4',2); }
+  const fs=Math.max(16, innerWidth/22);
+  const dot=(p,col)=>{ const [X,Y]=arToScreen(p[0],p[1]); c.fillStyle=col; c.beginPath(); c.arc(X,Y,7,0,6.283); c.fill(); };
+  for(const m of AR.meas){
+    const [X1,Y1]=arToScreen(m.a[0],m.a[1]), [X2,Y2]=arToScreen(m.b[0],m.b[1]);
+    c.strokeStyle='#ffd23f'; c.lineWidth=4; c.beginPath(); c.moveTo(X1,Y1); c.lineTo(X2,Y2); c.stroke();
+    dot(m.a,'#ffd23f'); dot(m.b,'#ffd23f');
+    const mx=(X1+X2)/2, my=(Y1+Y2)/2, txt=`${m.len.toFixed(2)} mm`;
+    c.font=`bold ${fs}px system-ui`; c.lineWidth=fs/4; c.strokeStyle='#000'; c.strokeText(txt,mx+10,my-10); c.fillStyle='#fff'; c.fillText(txt,mx+10,my-10);
+  }
+  AR.pend.forEach(p=>dot(p,'#6ee7a0'));
+}
+(function(){
+  const cvA=$('#arc');
+  let d=null;
+  cvA.addEventListener('pointerdown', e=>{ d={x:e.clientX,y:e.clientY}; });
+  cvA.addEventListener('pointerup', e=>{
+    if(!d || !AR.H || !AR.T) { d=null; return; }
+    const moved=Math.hypot(e.clientX-d.x,e.clientY-d.y); d=null;
+    if(moved>10) return;
+    AR.pend.push(arToMM(e.clientX,e.clientY));
+    if(AR.pend.length===2){
+      const [a,b]=AR.pend; AR.meas.push({a,b,len:Math.hypot(b[0]-a[0],b[1]-a[1])}); AR.pend=[];
+    }
+  });
+  window.addEventListener('resize', ()=>{ if(AR.running){ cvA.width=innerWidth; cvA.height=innerHeight; } });
+})();
+$('#arBtn').onclick = () => arStart();
+$('#arx').onclick = () => arStop();
+$('#arclr').onclick = () => { AR.meas=[]; AR.pend=[]; };
+</script>
+</body>
+</html>

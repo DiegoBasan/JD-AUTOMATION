@@ -12,6 +12,7 @@ Repositorio de proyectos de automatización / troubleshooting de las líneas de 
 | Kasalis 3D (ciclo de la máquina) | `kasalis-3d/` | activo |
 | Tutorial Active Alignment | `Tutorial Active Alignment (1).html` | activo |
 | Agenda de trabajo (calendario por área y fases) | `agenda/` | activo |
+| Escalímetro (etiqueta 36 × 17 mm: rectificado, medidas y AR) | `escalimetro/` | activo |
 | Monitor de línea en tiempo real (logs) | — | próximamente |
 
 ## Simulador de líneas (`simulador-lineas/`)

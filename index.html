@@ -212,6 +212,7 @@ const PRINCIPALES = [
   ['kasalis-3d/vis.html','Laboratorio VIS','assets/icons/fallas'],
   ['kasalis-3d/','Kasalis 3D','assets/icons/kasalis3d'],
   ['datamatrix/','Escáner DataMatrix','datamatrix/icons/icon',1],
+  ['escalimetro/','Escalímetro','assets/icons/escalimetro',1],
   ['Tutorial%20Active%20Alignment%20(1).html','Tutorial Active Alignment','assets/icons/aa'],
 ];
 const OTRAS = [
@@ -243,6 +244,7 @@ const DOCS = [
 ];
 $('nDocs').textContent = DOCS.length; $('docs').innerHTML = DOCS.map(([h,t,s,x])=>`<a class="row" href="${h}"><span class="ic">${svg('doc')}</span><span class="t"><b>${t}</b><small>${s}</small></span><span class="tag">${x}</span></a>`).join('');
 const LOG=[
+ {p:"escalimetro",d:"2026-12-22",t:"Nueva app: Escalímetro. Foto de la etiqueta de 36 × 17 mm con dos targets: rectifica la foto completa, mide punto a punto con lupa y zoom, y AR en vivo sobre el plano de la etiqueta"},
  {p:"datamatrix",d:"2026-12-14",t:"Nueva app: Escáner DataMatrix. Lee códigos difíciles (micropercusión en metal, láser tenue, bajo contraste, invertidos) con la cámara; modo foto en alta, linterna, zoom, GS1 e historial"},
  {p:"agenda",d:"2026-11-04",t:"Nueva app: Agenda. Calendario mes / línea de tiempo con fases por pieza (diseño → impresión → implementación), áreas con ícono y color, juntas Teams y cursos Workday, semáforo de prioridad y post-its; con tus tareas de Notion"},
  {p:"hub",d:"2026-10-16",t:"Inicio rediseñado: búsqueda única, 3 secciones (falla, proceso, simular) y flujo guiado SÍ / NO en las fallas"},
