@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#2F6BFF">
+<title>Mis herramientas</title>
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--ink:#16181d;--mute:#6b7280;--line:#e3e6eb;--acc:#2F6BFF;--bad:#E5484D;--r:16px}
+@media (prefers-color-scheme: dark){:root{--bg:#0f1115;--card:#171a21;--ink:#f2f3f5;--mute:#9aa3b2;--line:#262b35}}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,system-ui,"Segoe UI",Roboto,sans-serif}
+body{padding:0 16px calc(24px + env(safe-area-inset-bottom))}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:calc(16px + env(safe-area-inset-top)) 0 12px}
+h1{font-size:22px;margin:0;letter-spacing:-.01em}
+#who{font-size:12px;color:var(--mute);text-align:right;word-break:break-all;max-width:60%}
+.s{color:var(--mute);font-size:13px;margin:6px 0}
+.btn{appearance:none;border:0;border-radius:14px;padding:13px 16px;font:inherit;font-weight:700;background:var(--acc);color:#fff;cursor:pointer;transition:transform .12s ease}
+.btn:active{transform:scale(.98)}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.btn.sm{padding:6px 10px;font-size:13px;background:transparent;color:var(--bad);border:1px solid var(--line)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px;margin-bottom:12px}
+input,textarea{width:100%;font:inherit;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);margin-bottom:8px}
+textarea{min-height:90px;resize:vertical}
+.tabs{display:flex;gap:6px;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:4px;margin:4px 0 14px}
+.tabs button{flex:1;border:0;background:transparent;color:var(--mute);font:inherit;font-weight:700;padding:9px;border-radius:999px;cursor:pointer}
+.tabs button.on{background:var(--acc);color:#fff}
+#vid{width:100%;border-radius:var(--r);margin:8px 0;background:#000;aspect-ratio:4/3;object-fit:cover}
+.it{display:flex;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid var(--line)}
+.it:last-child{border-bottom:0}
+.it .t{flex:1;min-width:0}
+.it b{display:block;word-break:break-all;font-size:15px}
+.it small{color:var(--mute);font-size:12px}
+.body{white-space:pre-wrap;font-size:14px;margin-top:4px}
+.row{display:flex;gap:8px}.row .btn{flex:1}
+</style>
+</head>
+<body>
+<header>
+  <h1>Mis herramientas</h1>
+  <span id="who"></span>
+</header>
+
+<section id="login" class="card">
+  <p class="s" style="margin-top:0">Entra con tu cuenta de Google. Tus datos solo los ves tú.</p>
+  <button class="btn" id="entrar" style="width:100%">Entrar con Google</button>
+</section>
+
+<main id="app" hidden>
+  <nav class="tabs">
+    <button data-t="seriales" class="on">Seriales</button>
+    <button data-t="notas">Notas</button>
+  </nav>
+
+  <section id="seriales">
+    <div class="card">
+      <form id="fSer">
+        <input id="serVal" placeholder="Serial o código" autocomplete="off" autocapitalize="characters" required>
+        <input id="serNota" placeholder="Nota (opcional)" autocomplete="off">
+        <div class="row"><button class="btn" type="submit">Guardar</button>
+        <button class="btn ghost" type="button" id="escBtn">📷 Escanear</button></div>
+      </form>
+      <video id="vid" playsinline muted hidden></video>
+      <p class="s" id="escMsg"></p>
+    </div>
+    <div class="card" id="listSer"></div>
+  </section>
+
+  <section id="notas" hidden>
+    <div class="card">
+      <form id="fNota">
+        <input id="notTit" placeholder="Título" required>
+        <textarea id="notTxt" placeholder="Escribe la nota…"></textarea>
+        <button class="btn" type="submit" style="width:100%">Guardar nota</button>
+      </form>
+    </div>
+    <div class="card" id="listNot"></div>
+  </section>
+</main>
+
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script>
+/* Configuración web pública de Firebase (no es secreta: la protección son las reglas).
+   Datos: solo la raíz "herramientas". No toca la colección del tracker. */
+firebase.initializeApp({
+  apiKey: "AIzaSyDfWuyJFV2vV8yQAdngrorTMZWn9p0DIqI",
+  authDomain: "diagram-diapp.firebaseapp.com",
+  projectId: "diagram-diapp"
+});
+</script>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const auth = firebase.auth(), db = firebase.firestore();
+const RAIZ = 'herramientas';
+const itemsRef = h => db.collection(RAIZ).doc(h).collection('items');   // herramientas/{h}/items/{id}
+const fecha = ts => ts?.toDate ? ts.toDate().toLocaleString('es-MX', {dateStyle:'short', timeStyle:'short'}) : 'guardando…';
+let stops = [];
+
+/* ---------- sesión ---------- */
+auth.onAuthStateChanged(u => {
+  $('login').hidden = !!u; $('app').hidden = !u;
+  $('who').textContent = u ? (u.email || '') : '';
+  stops.forEach(f => f()); stops = [];
+  if(u){ stops.push(escucharSeriales(), escucharNotas()); }
+});
+$('entrar').onclick = async () => {
+  const p = new firebase.auth.GoogleAuthProvider();
+  try { await auth.signInWithPopup(p); }
+  catch(e){ if(e.code === 'auth/popup-blocked' || e.code === 'auth/operation-not-supported-in-this-environment') await auth.signInWithRedirect(p); else alert(e.message); }
+};
+
+/* ---------- guardar / leer / borrar ---------- */
+async function guardar(h, datos){
+  return itemsRef(h).add({...datos, uid: auth.currentUser.uid, creado: firebase.firestore.FieldValue.serverTimestamp()});
+}
+function escuchar(h, el, pintar){
+  return itemsRef(h).where('uid','==',auth.currentUser.uid).orderBy('creado','desc').limit(100)
+    .onSnapshot(s => { el.innerHTML = s.docs.length ? s.docs.map(d => pintar(d.id, d.data())).join('') : '<p class="s">Todavía no hay nada guardado.</p>'; },
+      e => { el.innerHTML = `<p class="s">No pude leer: ${esc(e.message)}</p>`; });
+}
+const escucharSeriales = () => escuchar('seriales', $('listSer'), (id, d) =>
+  `<div class="it"><div class="t"><b>${esc(d.valor)}</b><small>${esc(d.nota||'')}${d.nota?' · ':''}${fecha(d.creado)}</small></div><button class="btn sm" data-del="seriales|${id}">Borrar</button></div>`);
+const escucharNotas = () => escuchar('notas', $('listNot'), (id, d) =>
+  `<div class="it"><div class="t"><b>${esc(d.titulo)}</b><div class="body">${esc(d.texto||'')}</div><small>${fecha(d.creado)}</small></div><button class="btn sm" data-del="notas|${id}">Borrar</button></div>`);
+
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-del]'); if(!b) return;
+  const [h, id] = b.dataset.del.split('|');
+  if(confirm('¿Borrar este registro?')) await itemsRef(h).doc(id).delete();
+});
+
+/* ---------- seriales ---------- */
+$('fSer').onsubmit = async e => {
+  e.preventDefault(); const v = $('serVal').value.trim(); if(!v) return;
+  await guardar('seriales', {valor: v, nota: $('serNota').value.trim()});
+  e.target.reset(); $('escMsg').textContent = 'Guardado: ' + v;
+};
+
+/* Escaneo con la cámara: BarcodeDetector (Chrome/Android). En iPhone/Safari escribe a mano. */
+let stream = null, raf = null, ultimo = '', ultimoT = 0;
+function parar(){ stream?.getTracks().forEach(t => t.stop()); stream = null; cancelAnimationFrame(raf); $('vid').hidden = true; }
+$('escBtn').onclick = async () => {
+  if(stream){ parar(); $('escBtn').textContent = '📷 Escanear'; return; }
+  if(!('BarcodeDetector' in window)){ $('escMsg').textContent = 'Este navegador no lee códigos con la cámara: escribe el serial a mano.'; return; }
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}, audio:false});
+    const v = $('vid'); v.srcObject = stream; v.hidden = false; await v.play();
+    $('escBtn').textContent = '■ Parar';
+    const det = new BarcodeDetector({formats:['qr_code','code_128','code_39','ean_13','data_matrix']});
+    const loop = async () => { if(!stream) return;
+      try { const r = await det.detect(v);
+        if(r.length){ const val = r[0].rawValue, ahora = Date.now();
+          if(val !== ultimo || ahora - ultimoT > 3000){ ultimo = val; ultimoT = ahora;
+            await guardar('seriales', {valor: val, nota: $('serNota').value.trim(), origen: 'escaner'});
+            $('escMsg').textContent = '✓ Escaneado y guardado: ' + val; navigator.vibrate?.(60); } } }
+      catch(err){}
+      raf = requestAnimationFrame(loop); };
+    loop();
+  } catch(err){ $('escMsg').textContent = 'No pude abrir la cámara: ' + err.message; parar(); }
+};
+
+/* ---------- notas ---------- */
+$('fNota').onsubmit = async e => {
+  e.preventDefault();
+  await guardar('notas', {titulo: $('notTit').value.trim(), texto: $('notTxt').value.trim()});
+  e.target.reset();
+};
+
+/* ---------- pestañas ---------- */
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b));
+  $('seriales').hidden = b.dataset.t !== 'seriales'; $('notas').hidden = b.dataset.t !== 'notas';
+});
+</script>
+</body>
+</html>
